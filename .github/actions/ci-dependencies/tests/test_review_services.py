@@ -91,7 +91,10 @@ def test_starts_and_removes_only_trusted_services(tmp_path):
     )
 
 
-@pytest.mark.parametrize("services", ["", "redis;touch-bad", "redis,postgres"])
+@pytest.mark.parametrize(
+    "services",
+    ["", "redis;touch-bad", "postgres,postgres", "postgres,", "postgres,unknown"],
+)
 def test_skips_unconfigured_and_rejects_unknown_services(tmp_path, services):
     _, _, env = prepare_repo(tmp_path, services)
     result = subprocess.run(
@@ -99,6 +102,31 @@ def test_skips_unconfigured_and_rejects_unknown_services(tmp_path, services):
     )
     assert result.returncode == (0 if not services else 1)
     assert not (tmp_path / "docker-calls").exists()
+
+
+@pytest.mark.parametrize(
+    "services",
+    ["postgres", "redis,postgres", "postgres,influxdb", "postgres,redis,influxdb"],
+)
+def test_waits_for_postgres_from_trusted_compose(tmp_path, services):
+    _, output, env = prepare_repo(tmp_path, services)
+    result = subprocess.run(
+        ["bash", str(SCRIPT), "start"], env=env, capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
+    values = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    directory = Path(values["directory"])
+    names = services.replace(",", " ")
+    assert (tmp_path / "docker-calls").read_text().splitlines() == [
+        f"{directory}|compose -p ai-review-123-2 up -d --no-build --no-deps --wait {names}|unset"
+    ]
+    result = subprocess.run(
+        ["bash", str(SCRIPT), "stop", str(directory), values["project"]],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_cleanup_remains_possible_after_a_failed_start(tmp_path):

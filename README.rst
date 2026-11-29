@@ -593,10 +593,12 @@ head. Services, builds, and tests remain separate from installation. The
 validation does not sandbox untrusted test code or configuration.
 
 For focused tests that need services, set ``AI_REVIEW_SERVICES`` in the CI
-test job to ``redis``, ``influxdb``, or ``redis,influxdb``. The review
-starts those services from the default branch's Compose file and removes
-them after the review. Compose must resolve with only ``HOME``, ``PATH``,
-and ``CI`` inherited from the runner.
+test job to a comma-separated list of ``redis``, ``influxdb``, and
+``postgres`` as needed. The review starts those services from the default
+branch's Compose file and removes them after the review. Give a PostgreSQL
+service a healthcheck so Compose waits for it to accept connections before
+tests start. Compose must resolve with only ``HOME``, ``PATH``, and ``CI``
+inherited from the runner.
 
 To run the AI review tests from the repository root:
 

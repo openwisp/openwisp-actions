@@ -596,9 +596,10 @@ For focused tests that need services, set ``AI_REVIEW_SERVICES`` in the CI
 test job to a comma-separated list of ``redis``, ``influxdb``, and
 ``postgres`` as needed. The review starts those services from the default
 branch's Compose file and removes them after the review. Give a PostgreSQL
-service a healthcheck so Compose waits for it to accept connections before
-tests start. Compose must resolve with only ``HOME``, ``PATH``, and ``CI``
-inherited from the runner.
+service a TCP healthcheck such as ``pg_isready -h 127.0.0.1``. A Unix
+socket check can succeed while the image is still initializing and not yet
+accepting TCP connections. Compose must resolve with only ``HOME``,
+``PATH``, and ``CI`` inherited from the runner.
 
 To run the AI review tests from the repository root:
 

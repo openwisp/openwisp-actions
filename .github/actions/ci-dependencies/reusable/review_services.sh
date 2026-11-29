@@ -31,8 +31,8 @@ case "${1:?Expected start or stop}" in
     git -C "$GITHUB_WORKSPACE" worktree add --quiet --detach "$directory" "$DEFAULT_SHA"
     printf 'directory=%s\nproject=%s\n' "$directory" "$project" >>"$GITHUB_OUTPUT"
     options=(-d --no-build --no-deps)
-    # PostGIS initialization can outlast container startup. Require a healthcheck
-    # in the caller's Compose file so tests do not race database initialization.
+    # PostGIS initialization can outlast container startup. A TCP healthcheck
+    # in the caller's Compose file prevents tests racing database initialization.
     if [[ -n "${seen[postgres]:-}" ]]; then
       options+=(--wait)
     fi

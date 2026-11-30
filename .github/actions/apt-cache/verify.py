@@ -5,6 +5,7 @@ before a cached package can run its installation scripts as root.
 """
 
 import hashlib
+import logging
 import os
 import re
 import shutil
@@ -15,6 +16,8 @@ import tempfile
 from email.parser import Parser
 from pathlib import Path
 from urllib.parse import unquote
+
+logger = logging.getLogger(__name__)
 
 
 def package_metadata(package, version, architecture):
@@ -88,6 +91,8 @@ def admit_archive(path, active):
 def verify_archives(staging, active):
     for path in staging.glob("*.deb"):
         if not admit_archive(path, active):
+            # Escape control characters in names supplied by the cache.
+            logger.warning("Ignoring APT cache entry %r", path.name)
             if path.is_dir() and not path.is_symlink():
                 shutil.rmtree(path)
             else:

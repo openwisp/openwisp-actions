@@ -40,7 +40,9 @@ def test_only_ci_can_save_cached_archives():
     save = steps["Save APT archives from CI"]
     restore = steps["Restore APT archives"]
     assert save["if"] == "inputs.mode == 'save'"
-    assert restore["if"] == "inputs.mode != 'save'"
+    assert restore["if"] == "inputs.mode == 'restore'"
+    assert steps["Verify restored APT archives"]["if"] == restore["if"]
+    assert steps["Configure APT archive directory"]["if"] == "inputs.mode != 'save'"
     assert save["uses"].startswith("actions/cache/save@")
     assert restore["uses"].startswith("actions/cache/restore@")
     assert save["with"]["path"] == restore["with"]["path"]
@@ -73,24 +75,23 @@ def test_keeps_downloads_for_both_apt_frontends(tmp_path):
         },
         check=True,
     )
-    # Model the binary default that would otherwise discard downloaded archives.
+    # Load the fixture before APT selects the frontend's configuration subtree.
     output.write_text(
-        output.read_text()
+        'Dir::Etc::parts "/dev/null";\nDir::Etc::main "/dev/null";\n'
         + 'Binary::apt::APT::Keep-Downloaded-Packages "false";\n'
         + 'Binary::apt-get::APT::Keep-Downloaded-Packages "false";\n'
+        + output.read_text()
     )
     for binary in ("apt", "apt-get"):
         result = subprocess.run(
             [
-                "apt-config",
+                "bash",
                 "-c",
-                str(output),
-                "-o",
-                f"Binary={binary}",
-                "shell",
-                "KEEP",
-                "APT::Keep-Downloaded-Packages",
+                'exec -a "$1" /usr/bin/apt-config shell KEEP APT::Keep-Downloaded-Packages',
+                "check-retention",
+                binary,
             ],
+            env={"PATH": "/usr/bin:/bin", "APT_CONFIG": str(output)},
             capture_output=True,
             text=True,
             check=True,

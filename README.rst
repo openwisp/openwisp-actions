@@ -602,6 +602,16 @@ them. Before installation, archives are checked against current
 authenticated APT metadata. Only matching files enter the active APT
 cache. An unknown or mismatched archive is discarded and downloaded again.
 
+The `branch trust policy <AGENTS.md#github-actions-security>`_ treats
+reviewed code on protected default and version branches as trusted. An
+ordinary pull request can read an eligible base or default branch cache
+but cannot save into that scope. This is why cache reuse does not require
+a separate runner or a separate branch policy. Cache files still need
+package verification, and verification does not confine extraction. See
+the `review discussion
+<https://github.com/openwisp/openwisp-actions/pull/58#discussion_r4737480574>`_
+for the distinction.
+
 For focused tests that need services, set ``AI_REVIEW_SERVICES`` in the CI
 test job to ``redis``, ``influxdb``, or ``redis,influxdb``. The review
 starts those services from the default branch's Compose file and removes

@@ -16,7 +16,9 @@ def load_verifier():
     return module
 
 
-def test_keeps_only_archives_matching_selected_package_metadata(tmp_path, monkeypatch):
+def test_keeps_only_archives_matching_selected_package_metadata(
+    tmp_path, monkeypatch, caplog
+):
     verifier = load_verifier()
     staging = tmp_path / "staging"
     active = tmp_path / "active"
@@ -54,6 +56,7 @@ def test_keeps_only_archives_matching_selected_package_metadata(tmp_path, monkey
     assert not missing.exists()
     assert not symlink.is_symlink()
     assert not directory.exists()
+    assert "Ignoring APT cache entry 'other_1.0_amd64.deb'" in caplog.text
 
 
 def test_script_rejects_malformed_archives(tmp_path):

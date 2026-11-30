@@ -59,7 +59,7 @@ def test_private_git_auth_is_limited_to_fetch_steps(tmp_path):
     fetch = next(
         step for step in publish if step["name"] == "Fetch pull request for publication"
     )
-    assert fetch["run"] == 'git fetch --no-tags origin "refs/pull/$PR_NUMBER/head"'
+    assert fetch["run"] == 'git fetch --no-tags origin "$HEAD_SHA"'
     publish_step = next(step for step in publish if step["name"] == "Publish review")
     assert publish_step["env"]["GH_TOKEN"] == "${{ steps.app-token.outputs.token }}"
     assert not any(key.startswith("GIT_CONFIG_") for key in publish_step["env"])

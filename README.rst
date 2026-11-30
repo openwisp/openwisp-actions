@@ -592,25 +592,10 @@ head. Services, builds, and tests remain separate from installation. The
 ``./runtests`` entry point must allowlist reviewed test flags; argument
 validation does not sandbox untrusted test code or configuration.
 
-For APT packages, CI can use the `APT cache action
-<.github/actions/apt-cache/action.yml>`_ in ``write`` mode before the
-installer and ``save`` mode afterward. Pass the runner's ``ImageOS`` and
-``ImageVersion`` as ``image-os`` and ``image-version``. Use ``variant``
-and ``AI_REVIEW_CACHE_AXES`` when matrix values change the package list.
-Reviews restore matching archives into a staging directory without saving
-them. Before installation, archives are checked against current
-authenticated APT metadata. Only matching files enter the active APT
-cache. An unknown or mismatched archive is discarded and downloaded again.
-
-The `branch trust policy <AGENTS.md#github-actions-security>`_ treats
-reviewed code on protected default and version branches as trusted. An
-ordinary pull request can read an eligible base or default branch cache
-but cannot save into that scope. This is why cache reuse does not require
-a separate runner or a separate branch policy. Cache files still need
-package verification, and verification does not confine extraction. See
-the `review discussion
-<https://github.com/openwisp/openwisp-actions/pull/58#discussion_r4737480574>`_
-for the distinction.
+To reuse APT downloads in reviews, add the `APT cache action
+<.github/actions/apt-cache/action.yml>`_ to CI before
+``./install-ci-deps.sh`` in ``write`` mode and afterward in ``save`` mode.
+Reviews download any packages they cannot reuse.
 
 For focused tests that need services, set ``AI_REVIEW_SERVICES`` in the CI
 test job to ``redis``, ``influxdb``, or ``redis,influxdb``. The review

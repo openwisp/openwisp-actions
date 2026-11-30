@@ -5,10 +5,10 @@ inputs:
     description: Use write before CI installation, save afterward, and restore in review.
     required: true
   image-os:
-    description: GitHub runner image identifier.
+    description: GitHub runner image identifier (ImageOS).
     required: true
   image-version:
-    description: GitHub runner image version.
+    description: GitHub runner image version (ImageVersion).
     required: true
   variant:
     description: Optional matrix values that affect system dependencies.
@@ -25,6 +25,9 @@ runs:
       if: inputs.mode != 'save'
       shell: bash
       run: bash "$GITHUB_ACTION_PATH/setup.sh"
+    # GitHub scopes caches saved by ordinary pull requests to their merge refs.
+    # See AGENTS.md for branch trust. The paths below select what to save, not
+    # where extraction can write. Package verification runs after extraction.
     - name: Restore APT archives
       if: inputs.mode == 'restore'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

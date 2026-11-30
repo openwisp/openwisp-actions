@@ -428,6 +428,8 @@ jobs:
           django-version: ${{ steps.ci.outputs.django_version }}
           variant: ${{ steps.ci.outputs.extra_cache_variant }}
 
+      # Set AI_REVIEW_CACHE_AXES for matrix values that change APT packages.
+      # CI must pass the corresponding variant so both jobs use the same key.
       - name: Restore APT downloads
         if: steps.ci.outputs.system_deps == 'true'
         uses: $/.github/actions/apt-cache

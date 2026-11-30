@@ -3,7 +3,7 @@
 set -euo pipefail
 
 DIR=$(dirname "$(realpath "$0")")
-git fetch --no-tags origin "refs/pull/$PR_NUMBER/head"
+git fetch --no-tags origin "$HEAD_SHA"
 git worktree add --detach "$PR_DIR" "$HEAD_SHA"
 # Keep the model's copy detached from the trusted checkout's Git metadata.
 rm "$PR_DIR/.git"

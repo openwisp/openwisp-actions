@@ -263,7 +263,6 @@ jobs:
           GIT_CONFIG_VALUE_0: ""
           GIT_CONFIG_KEY_1: credential.helper
           GIT_CONFIG_VALUE_1: "!gh auth git-credential"
-          PR_NUMBER: ${{ github.event.issue.number }}
           HEAD_SHA: ${{ needs.gate.outputs.head_sha }}
           BASE_SHA: ${{ needs.gate.outputs.base_sha }}
         run: bash openwisp-actions/.github/actions/bot-ai-review/reusable/fetch_pull_request.sh
@@ -547,8 +546,8 @@ jobs:
           GIT_CONFIG_VALUE_0: ""
           GIT_CONFIG_KEY_1: credential.helper
           GIT_CONFIG_VALUE_1: "!gh auth git-credential"
-          PR_NUMBER: ${{ github.event.issue.number }}
-        run: git fetch --no-tags origin "refs/pull/$PR_NUMBER/head"
+          HEAD_SHA: ${{ needs.gate.outputs.head_sha }}
+        run: git fetch --no-tags origin "$HEAD_SHA"
 
       - name: Generate write app token
         id: app-token

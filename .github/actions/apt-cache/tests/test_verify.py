@@ -71,3 +71,26 @@ def test_script_rejects_malformed_archives(tmp_path):
     assert result.returncode == 0, result.stderr
     assert not invalid.exists()
     assert not list(active.iterdir())
+
+
+def test_verifies_amd64_variant_against_base_architecture(tmp_path, monkeypatch):
+    verifier = load_verifier()
+    active = tmp_path / "active"
+    active.mkdir()
+    archive = tmp_path / "sample_1.0_amd64v3.deb"
+    archive.write_bytes(b"good")
+    digest = hashlib.sha256(b"good").hexdigest()
+    expected = (
+        f"Package: sample\nVersion: 1.0\nArchitecture: amd64\n"
+        f"Architecture-Variant: amd64v3\nSize: 4\nSHA256: {digest}\n"
+    )
+
+    def run(command, **kwargs):
+        assert command[-1] == "sample:amd64=1.0"
+        return subprocess.CompletedProcess(command, 0, stdout=expected)
+
+    monkeypatch.setattr(verifier.subprocess, "run", run)
+    assert verifier.admit_archive(archive, active)
+    assert (active / archive.name).read_bytes() == b"good"
+    archive = archive.rename(tmp_path / "sample_1.0_amd64v2.deb")
+    assert not verifier.admit_archive(archive, active)

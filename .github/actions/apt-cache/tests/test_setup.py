@@ -32,7 +32,6 @@ def test_configures_cache_outside_apt_cleanup_directory(tmp_path):
     assert (home / ".cache/apt-ci/archives/partial").is_dir()
     config = output.read_text()
     assert f'Dir::Cache::archives "{home}/.cache/apt-ci/archives/";' in config
-    assert 'Keep-Downloaded-Packages "true"' in config
 
 
 def test_only_ci_can_save_cached_archives():
@@ -58,3 +57,42 @@ def test_rejects_paths_that_cannot_be_written_to_apt_configuration(tmp_path):
         )
         assert result.returncode != 0
         assert "Invalid APT cache path" in result.stderr
+
+
+def test_keeps_downloads_for_both_apt_frontends(tmp_path):
+    sudo = tmp_path / "sudo"
+    sudo.write_text('#!/bin/sh\ncat >"$TEST_OUTPUT"\n')
+    sudo.chmod(0o755)
+    output = tmp_path / "apt.conf"
+    subprocess.run(
+        ["bash", str(SCRIPT)],
+        env={
+            "PATH": f"{tmp_path}:/usr/bin:/bin",
+            "HOME": str(tmp_path),
+            "TEST_OUTPUT": str(output),
+        },
+        check=True,
+    )
+    # Model the binary default that would otherwise discard downloaded archives.
+    output.write_text(
+        output.read_text()
+        + 'Binary::apt::APT::Keep-Downloaded-Packages "false";\n'
+        + 'Binary::apt-get::APT::Keep-Downloaded-Packages "false";\n'
+    )
+    for binary in ("apt", "apt-get"):
+        result = subprocess.run(
+            [
+                "apt-config",
+                "-c",
+                str(output),
+                "-o",
+                f"Binary={binary}",
+                "shell",
+                "KEEP",
+                "APT::Keep-Downloaded-Packages",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert result.stdout.strip() == "KEEP='true'"

@@ -42,7 +42,11 @@ def admit_archive(path, active):
         r"[a-z0-9][a-z0-9-]*", architecture
     ):
         return False
-    metadata = package_metadata(package, version, architecture)
+    # Ubuntu names tuned archives by variant, but apt-cache queries by base architecture.
+    base_architecture = (
+        "amd64" if re.fullmatch(r"amd64v[234]", architecture) else architecture
+    )
+    metadata = package_metadata(package, version, base_architecture)
     for record in metadata.split("\n\n"):
         fields = Parser().parsestr(record)
         digest = fields.get("SHA256", "")
@@ -50,7 +54,8 @@ def admit_archive(path, active):
         if (
             fields.get("Package") != package
             or fields.get("Version") != version
-            or fields.get("Architecture") != architecture
+            or fields.get("Architecture") != base_architecture
+            or (fields.get("Architecture-Variant") or base_architecture) != architecture
             or not re.fullmatch(r"[0-9a-f]{64}", digest)
             or not size.isdecimal()
         ):

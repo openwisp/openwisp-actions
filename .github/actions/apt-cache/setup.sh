@@ -10,5 +10,6 @@ if [[ ! "$cache" =~ ^/[A-Za-z0-9_./-]+$ || "$cache" == *..* ]]; then
 fi
 mkdir -p "$cache/partial" "$staging"
 rm -f -- "$cache"/*.deb "$staging"/*.deb
-printf 'Dir::Cache::archives "%s/";\nBinary::apt::APT::Keep-Downloaded-Packages "true";\n' "$cache" |
+# A top-level setting takes precedence over the frontends' built-in defaults.
+printf 'Dir::Cache::archives "%s/";\nAPT::Keep-Downloaded-Packages "true";\n' "$cache" |
   sudo tee /etc/apt/apt.conf.d/99-openwisp-cache >/dev/null

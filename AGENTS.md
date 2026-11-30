@@ -56,6 +56,8 @@ If instructions conflict, CI configuration wins first, then repository documenta
 - Check out reusable workflow scripts with `${{ job.workflow_repository }}` and `${{ job.workflow_sha }}` when executing trusted repository code.
 - Do not expose secrets in logs, shell output, workflow outputs, or generated artifacts.
 - Treat pull request code and event payloads as untrusted data. Do not execute code from untrusted pull requests in privileged workflows.
+- `master` and version branches are inside the security perimeter. Treat them as
+  trusted. They are already protected against unauthorized pushes.
 
 ## Workflow Architecture and Script Structure
 

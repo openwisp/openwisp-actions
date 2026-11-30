@@ -592,6 +592,11 @@ head. Services, builds, and tests remain separate from installation. The
 ``./runtests`` entry point must allowlist reviewed test flags; argument
 validation does not sandbox untrusted test code or configuration.
 
+To reuse APT downloads in reviews, add the `APT cache action
+<.github/actions/apt-cache/action.yml>`_ to CI before
+``./install-ci-deps.sh`` in ``write`` mode and afterward in ``save`` mode.
+Reviews download any packages they cannot reuse.
+
 For focused tests that need services, set ``AI_REVIEW_SERVICES`` in the CI
 test job to a comma-separated list of ``redis``, ``influxdb``, and
 ``postgres`` as needed. The review starts those services from the default

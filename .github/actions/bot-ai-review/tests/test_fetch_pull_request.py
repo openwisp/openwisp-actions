@@ -4,12 +4,9 @@ import os
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
-SCRIPT = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    "reusable",
-    "fetch_pull_request.sh",
-)
+SCRIPT = Path(__file__).resolve().parent.parent / "reusable" / "fetch_pull_request.sh"
 
 
 class TestFetchPullRequest(unittest.TestCase):
@@ -22,62 +19,56 @@ class TestFetchPullRequest(unittest.TestCase):
             check=True,
         ).stdout.strip()
 
-    def commit(self, content):
-        with open(os.path.join(self.origin, "app.py"), "w", encoding="utf-8") as f:
-            f.write(content)
-        self.git(self.origin, "commit", "-q", "-am", content)
-        return self.git(self.origin, "rev-parse", "HEAD")
-
-    def setUp(self):
+    def test_fetches_head_commit_when_pull_ref_is_stale(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.tmp = directory.name
-        self.origin = os.path.join(self.tmp, "origin")
-        os.mkdir(self.origin)
-        self.git(self.origin, "init", "-q", "-b", "master")
+        tmp = Path(directory.name)
+        origin = tmp / "origin"
+        origin.mkdir()
+        self.git(origin, "init", "-q", "-b", "master")
         # GitHub serves commits by SHA, as the PR head is not on a base branch.
-        self.git(self.origin, "config", "uploadpack.allowAnySHA1InWant", "true")
-        with open(os.path.join(self.origin, "app.py"), "w", encoding="utf-8") as f:
-            f.write("base\n")
-        self.git(self.origin, "add", "app.py")
-        self.git(self.origin, "commit", "-q", "-m", "base")
-        self.base = self.git(self.origin, "rev-parse", "HEAD")
-        self.git(self.origin, "switch", "-q", "-c", "feature")
-        old = self.commit("old\n")
-        self.head = self.commit("new\n")
-        self.git(self.origin, "update-ref", "refs/pull/1/head", old)
-        self.checkout = os.path.join(self.tmp, "checkout")
+        self.git(origin, "config", "uploadpack.allowAnySHA1InWant", "true")
+        (origin / "app.py").write_text("base\n", encoding="utf-8")
+        self.git(origin, "add", "app.py")
+        self.git(origin, "commit", "-q", "-m", "base")
+        base = self.git(origin, "rev-parse", "HEAD")
+        self.git(origin, "switch", "-q", "-c", "feature")
+        (origin / "app.py").write_text("old\n", encoding="utf-8")
+        self.git(origin, "commit", "-q", "-am", "old")
+        old = self.git(origin, "rev-parse", "HEAD")
+        (origin / "app.py").write_text("new\n", encoding="utf-8")
+        self.git(origin, "commit", "-q", "-am", "new")
+        head = self.git(origin, "rev-parse", "HEAD")
+        self.git(origin, "update-ref", "refs/pull/1/head", old)
+        checkout = tmp / "checkout"
         # A file:// clone does not copy the objects of other branches.
         self.git(
-            self.tmp,
+            tmp,
             "clone",
             "-q",
             "--single-branch",
             "-b",
             "master",
-            f"file://{self.origin}",
-            self.checkout,
+            origin.as_uri(),
+            checkout,
         )
-
-    def test_fetches_head_commit_when_pull_ref_is_stale(self):
         env = {
             **os.environ,
-            "BASE_SHA": self.base,
-            "HEAD_SHA": self.head,
-            "PR_DIR": os.path.join(self.tmp, "pr"),
-            "DATA_DIR": os.path.join(self.tmp, "data"),
+            "BASE_SHA": base,
+            "HEAD_SHA": head,
+            "PR_NUMBER": "1",
+            "PR_DIR": str(tmp / "pr"),
+            "DATA_DIR": str(tmp / "data"),
         }
         subprocess.run(
             ["bash", SCRIPT],
-            cwd=self.checkout,
+            cwd=checkout,
             env=env,
             capture_output=True,
             check=True,
         )
-        with open(os.path.join(self.tmp, "pr", "app.py"), encoding="utf-8") as f:
-            self.assertEqual(f.read(), "new\n")
-        with open(os.path.join(self.tmp, "data", "pr.diff"), encoding="utf-8") as f:
-            self.assertIn("+new", f.read())
+        self.assertEqual((tmp / "pr" / "app.py").read_text(encoding="utf-8"), "new\n")
+        self.assertIn("+new", (tmp / "data" / "pr.diff").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

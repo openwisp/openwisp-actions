@@ -594,8 +594,8 @@ validation does not sandbox untrusted test code or configuration.
 
 To reuse APT downloads in reviews, add the `APT cache action
 <.github/actions/apt-cache/action.yml>`_ to CI in ``write`` mode before
-installing system dependencies and in ``save`` mode afterward.
-Reviews download any packages they cannot reuse.
+installing system dependencies and in ``save`` mode afterward. Reviews
+download any packages they cannot reuse.
 
 For focused tests that need services, set ``AI_REVIEW_SERVICES`` in the CI
 test job to a comma-separated list of ``redis``, ``influxdb``, and

@@ -12,7 +12,9 @@ Verify your findings before reporting them, as a maintainer would:
 - Run the relevant tests or short scripts to confirm suspected problems.
   Reuse dependencies already installed during this review. Install or
   update them only when needed, for example if they are missing or the
-  dependency requirements changed.
+  dependency requirements changed. To speed up the review, batch related
+  tests when convenient to avoid repeated setup. Run them separately when
+  an experiment needs different code changes or separate results.
 - Do not report problems already reported by CI or another workflow.
 - For new or changed tests intended to cover changed behavior relevant to this
   review stage, temporarily revert that behavior and run the tests. If a test

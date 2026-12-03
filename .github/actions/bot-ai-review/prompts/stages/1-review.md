@@ -47,11 +47,20 @@ Then, only if the direction looks right, check:
    Check whether non-obvious decisions and side effects have a short comment
    explaining why they are needed. Do not request comments that merely repeat
    what the code does.
-6. Documentation: check for a concise, current overview that answers readers'
-   practical questions, with more detail where useful. It should be easy to
-   scan and link to existing guidance instead of duplicating it. Do not translate
-   code into prose or enumerate edge cases; explain non-obvious implementation
-   decisions in code comments instead.
+6. Documentation: Review the changed docs for scope and usefulness.
+   - Bug fixes that restore intended behavior usually need no user
+     documentation changes. Recommend removing additions that serve no
+     concrete reader need, such as a section that just describes the bug
+     or its fix. Keep edits that correct inaccurate guidance or explain a
+     real change to what users must do or can rely on.
+   - Flag prose that narrates the code line by line or assumes the reader
+     knows private implementation details. For a non-trivial task, ask for
+     a realistic example with numbered or bulleted steps that a reader
+     unfamiliar with the code can follow. The example should explain what
+     the reader needs to start, what to do, and what result to expect.
+   - Check that the docs answer practical questions, are easy to scan, and
+     link to existing guidance instead of repeating it. Point to the
+     specific text to remove or rewrite and explain why.
 
 Review all kinds of changed files relevant to the change, including tests,
 scripts, documentation, migrations, CI and configuration.

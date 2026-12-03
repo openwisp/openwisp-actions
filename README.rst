@@ -593,8 +593,8 @@ head. Services, builds, and tests remain separate from installation. The
 validation does not sandbox untrusted test code or configuration.
 
 To reuse APT downloads in reviews, add the `APT cache action
-<.github/actions/apt-cache/action.yml>`_ to CI before
-``./install-ci-deps.sh`` in ``write`` mode and afterward in ``save`` mode.
+<.github/actions/apt-cache/action.yml>`_ to CI in ``write`` mode before
+installing system dependencies and in ``save`` mode afterward.
 Reviews download any packages they cannot reuse.
 
 For focused tests that need services, set ``AI_REVIEW_SERVICES`` in the CI

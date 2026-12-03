@@ -12,7 +12,6 @@ from unittest.mock import MagicMock, patch  # noqa: E402
 from generate_changelog import (  # noqa: E402
     CHANGELOG_BOT_MARKER,
     CHANGELOG_COMMENT_INTRO,
-    COMMIT_BODY_MAX_NONEMPTY_LINES,
     COMMIT_SUBJECT_LIMIT,
     MAX_GENERATION_ATTEMPTS,
     build_github_comment,
@@ -384,35 +383,6 @@ class TestBuildPrompt(unittest.TestCase):
         system_instruction, user_data_prompt = build_prompt(
             pr_details, "diff content", [], []
         )
-        # Check system instruction
-        self.assertIn("plain-text git commit message", system_instruction)
-        self.assertIn("CRITICAL SECURITY RULE", system_instruction)
-        self.assertIn("[feature]", system_instruction)
-        self.assertIn("[fix]", system_instruction)
-        self.assertIn("[change]", system_instruction)
-        self.assertIn("[change!]", system_instruction)
-        self.assertIn(
-            f"within {COMMIT_SUBJECT_LIMIT} characters, including the tag and spaces",
-            system_instruction,
-        )
-        self.assertIn("Use past tense for the commit message", system_instruction)
-        self.assertIn(
-            "If any rule below is broken, the output is invalid.",
-            system_instruction,
-        )
-        self.assertIn(
-            "Do not use ReStructuredText/Markdown syntax to link issues",
-            system_instruction,
-        )
-        self.assertIn(
-            f"Every non-empty body line must be {COMMIT_SUBJECT_LIMIT} "
-            "characters or shorter",
-            system_instruction,
-        )
-        self.assertIn(
-            f"{COMMIT_BODY_MAX_NONEMPTY_LINES} non-empty lines after the title",
-            system_instruction,
-        )
         # Check user data prompt
         self.assertIn("PR #123: Add new feature", user_data_prompt)
         self.assertIn("This PR adds a new feature", user_data_prompt)
@@ -473,7 +443,6 @@ class TestBuildPrompt(unittest.TestCase):
             pr_details, "diff", [], [], changelog_format="md"
         )
         self.assertIn("CHANGES.md", system_instruction)
-        self.assertIn("plain-text git commit message", system_instruction)
         self.assertIn("https://github.com/org/repo/pull/123", user_data_prompt)
 
     def test_includes_validation_feedback_on_retry(self):
@@ -487,13 +456,7 @@ class TestBuildPrompt(unittest.TestCase):
             attempt=2,
         )
         self.assertIn("<validation_feedback>", user_data_prompt)
-        self.assertIn(
-            "The previous answer failed OpenWISP Commitizen validation.",
-            user_data_prompt,
-        )
-        self.assertIn("Return a corrected commit message only.", user_data_prompt)
         self.assertIn("Title is too long.", user_data_prompt)
-        self.assertIn("trusted bot-generated feedback", system_instruction)
 
 
 class TestBuildGithubComment(unittest.TestCase):

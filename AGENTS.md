@@ -47,6 +47,7 @@ If instructions conflict, CI configuration wins first, then repository documenta
 - Run `./run-qa-checks` to check Python formatting, import ordering, linting, and documentation formatting.
 - Run `zizmor --offline --persona=auditor .` after GitHub Actions security changes.
 - Prefer established QA tools. Add basic tests for custom QA logic that cannot be replaced by those tools.
+- Do not add tests that check prompt wording. Test prompt assembly and data handling instead.
 
 ## GitHub Actions Security
 

@@ -48,6 +48,7 @@ If instructions conflict, CI configuration wins first, then repository documenta
 - Run `zizmor --offline --persona=auditor .` after GitHub Actions security changes.
 - Prefer established QA tools. Add basic tests for custom QA logic that cannot be replaced by those tools.
 - Do not add tests that check prompt wording. Test prompt assembly and data handling instead.
+- Add CI dependencies to `./install-ci-deps.sh` and cache them. Keep cache inputs in sync with the installer and dependency files. Follow the shared structure and internal naming in `.github/workflows/ci.yml` so OpenWISP automation works across repositories.
 
 ## GitHub Actions Security
 

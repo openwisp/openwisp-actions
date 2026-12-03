@@ -49,14 +49,16 @@ class TestCIRuns(unittest.TestCase):
     def test_ignores_non_pull_request_runs(self):
         self.assertEqual(matching_runs([{**self.run, "event": "push"}], self.pr), [])
 
-    def test_classifies_only_success_and_failure_as_ready(self):
+    def test_classifies_usable_ci_conclusions_as_ready(self):
         self.assertEqual(classify({**self.run, "status": "in_progress"}), "waiting")
-        for conclusion in ("success", "failure"):
-            self.assertEqual(classify({**self.run, "conclusion": conclusion}), "ready")
-        for conclusion in ("cancelled", "timed_out", "neutral", None):
-            self.assertEqual(
-                classify({**self.run, "conclusion": conclusion}), "stopped"
-            )
+        for conclusion in ("success", "failure", "cancelled", "timed_out"):
+            with self.subTest(conclusion=conclusion):
+                run = {**self.run, "conclusion": conclusion}
+                self.assertEqual(classify(run), "ready")
+        for conclusion in ("skipped", "neutral", None):
+            with self.subTest(conclusion=conclusion):
+                run = {**self.run, "conclusion": conclusion}
+                self.assertEqual(classify(run), "stopped")
 
     def test_results_use_selected_attempt_and_include_job_and_step_outcomes(self):
         run = {**self.run, "run_attempt": 2, "html_url": "https://example/run"}

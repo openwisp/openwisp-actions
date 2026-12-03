@@ -488,8 +488,10 @@ To opt in, use ``.github/workflows/ci.yml`` for primary CI and follow the
 ``wait_for_ci`` and the completion trigger. The GitHub App needs Actions
 read and pull request write permissions.
 
-With opt-in, reviews wait for CI to finish, not to pass. If the bot cannot
-use the run, it says why; request a new review once CI is available.
+With opt-in, reviews wait for CI to finish. They proceed when CI passes,
+fails, is cancelled, or times out. If the bot cannot use the run, it says
+why; request a new review once CI is available.
+
 Completion scans and failed-log collection have resource limits. If a
 waiting review does not resume, check the completion workflow and request
 the review again. Without opt-in, reviews run without waiting and say CI

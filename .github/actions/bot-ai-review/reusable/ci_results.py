@@ -30,10 +30,10 @@ def matches_source(run, pr):
 
 
 def classify(run):
-    """Allow ordinary CI failures as evidence, but stop on other terminal outcomes."""
+    """Allow interrupted CI attempts because completed jobs can still inform review."""
     if run["status"] != "completed":
         return "waiting"
-    if run.get("conclusion") in ("success", "failure"):
+    if run.get("conclusion") in ("success", "failure", "cancelled", "timed_out"):
         return "ready"
     return "stopped"
 

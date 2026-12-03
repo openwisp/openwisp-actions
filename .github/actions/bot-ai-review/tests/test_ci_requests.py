@@ -126,7 +126,7 @@ class TestCIRequests(unittest.TestCase):
                 "id": 1,
                 "run_attempt": 1,
                 "status": "completed",
-                "conclusion": "cancelled",
+                "conclusion": "skipped",
                 "html_url": "url",
             },
         ):
@@ -150,29 +150,37 @@ class TestCIRequests(unittest.TestCase):
                 self.assertIn('"state":"done"', api.body)
 
     def test_resumption_only_starts_a_waiting_request_once(self):
+        comment = {
+            **self.comment,
+            "body": record_body(
+                {**self.request, "run_id": 1, "attempt": 2}, "Waiting for CI."
+            ),
+        }
+        pr = {"state": "open", "head": {"sha": "a" * 40}}
+
         class API:
-            def ci_run(self, pr):
+            def __init__(self, conclusion):
+                self.conclusion = conclusion
+
+            def run_attempt(self, run_id, attempt):
+                assert (run_id, attempt) == (1, 2)
                 return {
-                    "id": 1,
-                    "run_attempt": 1,
+                    "id": run_id,
+                    "run_attempt": attempt,
                     "status": "completed",
-                    "conclusion": "success",
+                    "conclusion": self.conclusion,
                     "html_url": "url",
                 }
 
             def update(self, comment, body):
                 self.body = body
 
-        api = API()
-        state, _, _ = resume(
-            api, self.comment, 42, {"state": "open", "head": {"sha": "a" * 40}}
-        )
-        self.assertEqual(state, "ready")
-        updated = {**self.comment, "body": api.body}
-        self.assertEqual(
-            resume(api, updated, 42, {"state": "open", "head": {"sha": "a" * 40}})[0],
-            "ignored",
-        )
+        for conclusion in ("success", "cancelled", "timed_out"):
+            with self.subTest(conclusion=conclusion):
+                api = API(conclusion)
+                self.assertEqual(resume(api, comment, 42, pr)[0], "ready")
+                updated = {**comment, "body": api.body}
+                self.assertEqual(resume(api, updated, 42, pr)[0], "ignored")
 
     def test_changed_or_closed_pull_request_does_not_resume(self):
         class API:

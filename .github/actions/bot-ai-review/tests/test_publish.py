@@ -65,7 +65,9 @@ case "$*" in
     fi
     if [[ "$*" == *--include* ]]; then
       if [ "${MISSING_REVIEW_ID:-}" = 1 ]; then ID=null; fi
-      printf 'HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n\r\n{"id":%s}' "$ID"
+      printf 'HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n\r\n'
+      jq --argjson id "$ID" '{id: $id, html_url: ("https://example.test/review/" + ($id | tostring))}' \
+        "$STATE/request.json"
     fi
     jq -r '"posted " + .event' "$STATE/request.json" >>"$STATE/log" ;;
 esac
@@ -185,6 +187,11 @@ def publish(
             with open(notice_path) as f:
                 for line in f:
                     log.append("notice " + json.loads(line)["body"])
+        output = ""
+        output_path = os.path.join(state, "github_output")
+        if capture_output and os.path.exists(output_path):
+            with open(output_path) as output_file:
+                output = output_file.read()
         if (
             remote_head != HEAD_SHA
             or fail_push
@@ -192,14 +199,12 @@ def publish(
             or remote_state != "open"
             or remote_base != "master"
         ):
+            if capture_output:
+                return result.returncode, log, output
             return result.returncode, log
         assert result.returncode == 0, result.stderr
         if capture_output:
-            output = os.path.join(state, "github_output")
-            if os.path.exists(output):
-                with open(output) as output_file:
-                    return log, review, output_file.read()
-            return log, review, ""
+            return log, review, output
         return log, review
 
 
@@ -208,6 +213,26 @@ def dismissals(log):
 
 
 class TestPublish(unittest.TestCase):
+    def test_non_ci_reviews_return_verdict_and_published_link(self):
+        for findings in (APPROVED, CHANGES, LOOKS_GOOD, FAILED):
+            with self.subTest(event=findings["event"]):
+                _, _, output = publish(findings, capture_output=True)
+                self.assertEqual(
+                    output,
+                    f"review_event={findings['event']}\nreview_url=https://example.test/review/100\n",
+                )
+
+    def test_failed_split_approval_does_not_output_an_approval(self):
+        status, _, output = publish(
+            APPROVED,
+            comments=(COMMENT, {"file": "b.py", "line": 9, "body": "λ" * 33000}),
+            fail_large=True,
+            fail_followup=True,
+            capture_output=True,
+        )
+        self.assertNotEqual(status, 0)
+        self.assertNotIn("review_event=approve", output)
+
     def test_changed_head_stops_publication_and_dismissal(self):
         status, log = publish(CHANGES, remote_head="b" * 40)
         self.assertNotEqual(status, 0)
@@ -377,13 +402,16 @@ class TestPublish(unittest.TestCase):
                 _, _, output = publish(
                     APPROVED, comments=comments, ci_aware=True, capture_output=True
                 )
-                self.assertEqual(output, "review_url=https://example.test/review/100\n")
+                self.assertEqual(
+                    output,
+                    "review_event=approve\nreview_url=https://example.test/review/100\n",
+                )
 
     def test_review_link_does_not_match_another_bot(self):
         _, _, output = publish(
             APPROVED, comments=(), ci_aware=True, capture_output=True, lookup_user_id=43
         )
-        self.assertEqual(output, "")
+        self.assertEqual(output, "review_event=approve\n")
 
     def test_dismissal_failure_does_not_report_publication_failure(self):
         log, review = publish(APPROVED, comments=(), fail_dismiss=True)
@@ -439,7 +467,10 @@ class TestPublish(unittest.TestCase):
         self.assertFalse(
             any(marker in line for line in log if line.startswith("notice "))
         )
-        self.assertEqual(output, "review_url=https://example.test/review/100\n")
+        self.assertEqual(
+            output,
+            "review_event=request-changes\nreview_url=https://example.test/review/100\n",
+        )
 
     def test_split_fallback_posts_approval_after_findings(self):
         comments = (COMMENT, {"file": "b.py", "line": 9, "body": "λ" * 33000})
@@ -472,7 +503,9 @@ class TestPublish(unittest.TestCase):
         marker = "<!-- ai-review-run 123-1 -->"
         self.assertNotIn(marker, review["body"])
         self.assertIn(marker, [line for line in log if line.startswith("notice ")][-1])
-        self.assertEqual(output, "review_url=https://example.test/review/102\n")
+        self.assertEqual(
+            output, "review_event=approve\nreview_url=https://example.test/review/102\n"
+        )
 
     def test_continuation_cannot_supersede_the_current_change_request(self):
         continuation = {

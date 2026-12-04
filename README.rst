@@ -499,6 +499,25 @@ was not checked. If a review reports missing CI files, see `CI
 standardization (#39)
 <https://github.com/openwisp/openwisp-actions/issues/39>`_.
 
+Review checks
++++++++++++++
+
+Each requested review creates an ``AI review``, ``AI security-review``, or
+``AI final-review`` check on the reviewed commit. While waiting for CI,
+the check is queued and links to the CI run; no runner stays occupied. The
+check is in progress during review. Published approvals produce a green
+check and change requests produce a red check, with a link to the review.
+Comment-only, cancelled, skipped, and incomplete reviews finish with a
+neutral check, which does not mean approval. The review verdict, not the
+CI result, determines the final check.
+
+Caller jobs must grant ``checks: write`` as shown in the `example caller
+<.github/workflows/bot-ai-review.yml>`_. Checks use the caller
+repository's workflow token on the PR head SHA, including for fork PRs.
+The Companion app does not need additional permissions. The write token is
+used only by the trusted coordinator and progress jobs, outside the review
+sandbox.
+
 Review flow
 +++++++++++
 

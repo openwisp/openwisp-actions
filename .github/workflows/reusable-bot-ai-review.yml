@@ -34,6 +34,7 @@ jobs:
       group: ai-review-coordinator-${{ github.repository }}
       queue: max
     permissions:
+      checks: write # Creates and resumes the check on the reviewed commit.
       contents: read # Checks CI entry points on the trusted base revision.
     outputs:
       stage: ${{ steps.coordinate.outputs.stage }}
@@ -44,6 +45,7 @@ jobs:
       effort: ${{ steps.coordinate.outputs.effort }}
       comment_id: ${{ steps.coordinate.outputs.comment_id }}
       record_id: ${{ steps.coordinate.outputs.record_id }}
+      check_id: ${{ steps.coordinate.outputs.check_id }}
       ci_run_id: ${{ steps.coordinate.outputs.run_id }}
       ci_attempt: ${{ steps.coordinate.outputs.attempt }}
       ci_standard_status: ${{ steps.ci-standardization.outputs.status }}
@@ -128,6 +130,7 @@ jobs:
           APP_ID: ${{ secrets.APP_ID }}
           CI_STATE_KEY: ${{ inputs.wait_for_ci && secrets.PRIVATE_KEY || '' }}
           CI_ENABLED: ${{ inputs.wait_for_ci }}
+          CHECKS_TOKEN: ${{ github.token }}
           STAGE: ${{ steps.command.outputs.stage }}
           MODEL: ${{ steps.command.outputs.model }}
           EFFORT: ${{ steps.command.outputs.effort }}
@@ -187,10 +190,22 @@ jobs:
     if: needs.gate.outputs.stage != ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions: {}
+    permissions:
+      checks: write # Marks the review check in progress.
     outputs:
       reaction_id: ${{ steps.reaction.outputs.reaction_id }}
     steps:
+      - *trusted_checkout
+
+      - name: Mark review in progress
+        env:
+          CHECKS_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          CHECK_ID: ${{ needs.gate.outputs.check_id }}
+          CHECK_STATUS: in_progress
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 openwisp-actions/.github/actions/bot-ai-review/reusable/review_check.py
+
       - name: Generate write app token
         id: app-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -522,6 +537,7 @@ jobs:
       contents: read
     outputs:
       review_url: ${{ steps.publish.outputs.review_url }}
+      review_event: ${{ steps.publish.outputs.review_event }}
     steps:
       - name: Checkout trusted revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -604,7 +620,7 @@ jobs:
 
   finish-ci-request:
     name: Complete CI-aware request
-    needs: [gate, review, publish]
+    needs: [gate, acknowledge, review, publish]
     if: always() && needs.gate.outputs.record_id != ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -612,6 +628,7 @@ jobs:
       group: ai-review-coordinator-${{ github.repository }}
       queue: max
     permissions:
+      checks: write # Completes the check stored in the signed CI request.
       contents: read
     steps:
       - *trusted_checkout
@@ -630,13 +647,37 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           APP_ID: ${{ secrets.APP_ID }}
           CI_STATE_KEY: ${{ secrets.PRIVATE_KEY }}
+          CHECKS_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.issue.number }}
           RECORD_ID: ${{ needs.gate.outputs.record_id }}
           PUBLISH_RESULT: ${{ needs.publish.result }}
           REVIEW_URL: ${{ needs.publish.outputs.review_url }}
+          REVIEW_EVENT: ${{ needs.publish.outputs.review_event }}
           SETUP_FAILED: ${{ needs.review.outputs.setup_failed }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python3 openwisp-actions/.github/actions/bot-ai-review/reusable/finish_ci_request.py
+
+  finish-review-check:
+    name: Complete review check
+    needs: [gate, acknowledge, review, publish]
+    if: always() && needs.gate.outputs.check_id != '' && needs.gate.outputs.record_id == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      checks: write # Completes checks for reviews that do not wait for CI.
+    steps:
+      - *trusted_checkout
+
+      - name: Complete check from published verdict
+        env:
+          CHECKS_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          CHECK_ID: ${{ needs.gate.outputs.check_id }}
+          CHECK_STATUS: completed
+          REVIEW_EVENT: ${{ needs.publish.outputs.review_event }}
+          REVIEW_URL: ${{ needs.publish.outputs.review_url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 openwisp-actions/.github/actions/bot-ai-review/reusable/review_check.py
 
   ci-completion:
     name: Resume CI-aware reviews

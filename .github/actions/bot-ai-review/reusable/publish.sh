@@ -126,6 +126,17 @@ if ! post_review >"$RESPONSE" 2>"$ERROR"; then
     exit 1
   fi
 fi
+if [ -n "${GITHUB_OUTPUT:-}" ]; then
+  printf 'review_event=%s\n' "$EVENT" >> "$GITHUB_OUTPUT"
+  # Use the successful publication response, including the final split approval.
+  if [ "${CI_AWARE:-false}" != true ]; then
+    RESPONSE_URL=$(jq -Rsr '
+      capture("(?s)\\r?\\n\\r?\\n(?<body>.*)").body | fromjson | .html_url // empty' "$RESPONSE")
+    if [[ "$RESPONSE_URL" == https://* && "$RESPONSE_URL" != *$'\n'* ]]; then
+      printf 'review_url=%s\n' "$RESPONSE_URL" >> "$GITHUB_OUTPUT"
+    fi
+  fi
+fi
 if [ "${CI_AWARE:-false}" = true ] && [ -n "${RECORD_ID:-}" ]; then
   # Match the marker and the app's bot account, not an unrelated review of the same commit.
   if BOT_ID=$(gh api "repos/$REPOSITORY/issues/comments/$RECORD_ID" --jq '.user.id') && \

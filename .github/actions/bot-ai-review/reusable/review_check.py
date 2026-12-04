@@ -3,6 +3,7 @@
 import json
 import os
 import subprocess
+import sys
 
 
 def update(request, status, summary, url="", event=""):
@@ -32,24 +33,32 @@ def update(request, status, summary, url="", event=""):
         payload.update(name=f"AI {request['stage']}", head_sha=request["head_sha"])
     # The model and Companion app never receive this write-scoped workflow token.
     env = {**os.environ, "GH_TOKEN": os.environ["CHECKS_TOKEN"]}
-    result = subprocess.check_output(
-        [
-            "gh",
-            "api",
-            "--method",
-            "PATCH" if check_id else "POST",
-            endpoint,
-            "--input",
-            "-",
-        ],
-        input=json.dumps(payload),
-        text=True,
-        env=env,
-    )
-    request["check_id"] = json.loads(result)["id"]
+    try:
+        result = subprocess.check_output(
+            [
+                "gh",
+                "api",
+                "--method",
+                "PATCH" if check_id else "POST",
+                endpoint,
+                "--input",
+                "-",
+            ],
+            input=json.dumps(payload),
+            text=True,
+            env=env,
+        )
+        request["check_id"] = json.loads(result)["id"]
+    except (subprocess.CalledProcessError, ValueError, KeyError) as error:
+        # The check only mirrors progress. Callers must still save the request
+        # state, and the next update retries a check that already has an ID.
+        print(f"::warning::Could not update the review check: {error}", file=sys.stderr)
 
 
 def main():
+    # No check exists when creating it failed earlier.
+    if not os.environ.get("CHECK_ID"):
+        return
     request = {"check_id": os.environ["CHECK_ID"]}
     status = os.environ["CHECK_STATUS"]
     event = os.environ.get("REVIEW_EVENT", "")

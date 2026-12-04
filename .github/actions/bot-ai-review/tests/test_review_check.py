@@ -197,3 +197,45 @@ def test_workflow_limits_check_permissions_to_progress_jobs():
     assert all(
         "CHECKS_TOKEN" not in step.get("env", {}) for step in jobs["review"]["steps"]
     )
+
+
+def test_finish_persists_request_when_check_update_fails(api, capsys):
+    api.comment.return_value = {
+        "id": 9,
+        "performed_via_github_app": {"id": 42},
+        "body": record_body(
+            {**request(), "state": "reviewing", "check_id": 55}, "Running"
+        ),
+    }
+    api.pull.return_value = {
+        "state": "open",
+        "head": {"sha": "a" * 40},
+        "base": {"ref": "master"},
+    }
+    error = subprocess.CalledProcessError(1, "gh")
+    with patch("review_check.subprocess.check_output", side_effect=error):
+        finish(
+            api,
+            42,
+            1,
+            9,
+            "success",
+            "https://example.test/review/1",
+            review_event="approve",
+        )
+    assert "Could not update the review check" in capsys.readouterr().err
+    comment = {**api.comment.return_value, "body": api.update.call_args.args[1]}
+    record = parse_record(comment, 42)
+    assert record["state"] == "done"
+    assert record["check_id"] == 55
+
+
+def test_script_skips_missing_check(tmp_path):
+    result = subprocess.run(
+        [sys.executable, str(SCRIPTS / "review_check.py")],
+        env={**os.environ, "PATH": str(tmp_path), "CHECK_ID": ""},
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert not result.stdout

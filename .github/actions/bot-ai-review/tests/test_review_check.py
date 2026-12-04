@@ -1,0 +1,274 @@
+"""Exercise check transitions and the dedicated workflow-token boundary."""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+import pytest
+import yaml
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "reusable"
+sys.path.insert(0, str(SCRIPTS))
+
+from ci_requests import check_ci, finish, parse_record, record_body  # noqa: E402
+
+
+@pytest.fixture
+def api(monkeypatch):
+    monkeypatch.setenv("CHECKS_TOKEN", "workflow-token")
+    monkeypatch.setenv("GH_TOKEN", "companion-token")
+    monkeypatch.setenv("REPOSITORY", "openwisp/repo")
+    monkeypatch.setattr("ci_requests.STATE_KEY", b"test-key")
+    return Mock(repository="openwisp/repo")
+
+
+def request():
+    return {
+        "stage": "final-review",
+        "head_sha": "a" * 40,
+        "state": "waiting",
+        "record_id": 9,
+        "base_ref": "master",
+    }
+
+
+def test_waiting_then_failed_ci_reuses_check_and_can_approve(api):
+    record = request()
+    api.ci_run.return_value = {
+        "id": 7,
+        "run_attempt": 1,
+        "status": "in_progress",
+        "html_url": "https://github.com/openwisp/repo/actions/runs/7",
+    }
+    with patch("review_check.subprocess.check_output", return_value='{"id": 55}') as gh:
+        assert check_ci(api, 9, record, {})[0] == "waiting"
+        payload = json.loads(gh.call_args.kwargs["input"])
+        assert payload["status"] == "queued"
+        assert payload["head_sha"] == "a" * 40
+        assert payload["details_url"].endswith("/runs/7")
+        assert "conclusion" not in payload
+        assert gh.call_args.kwargs["env"]["GH_TOKEN"] == "workflow-token"
+        comment = {
+            "id": 9,
+            "performed_via_github_app": {"id": 42},
+            "body": api.update.call_args.args[1],
+        }
+        record = parse_record(comment, 42)
+        assert record["check_id"] == 55
+        api.run_attempt.return_value = {
+            **api.ci_run.return_value,
+            "status": "completed",
+            "conclusion": "failure",
+        }
+        assert check_ci(api, 9, record, {})[0] == "ready"
+        assert "PATCH" in gh.call_args.args[0]
+        api.comment.return_value = {**comment, "body": api.update.call_args.args[1]}
+        api.pull.return_value = {
+            "state": "open",
+            "head": {"sha": "a" * 40},
+            "base": {"ref": "master"},
+        }
+        finish(
+            api,
+            42,
+            1,
+            9,
+            "success",
+            "https://github.com/review/1",
+            review_event="approve",
+        )
+        payload = json.loads(gh.call_args.kwargs["input"])
+        assert payload["conclusion"] == "success"
+        assert payload["details_url"] == "https://github.com/review/1"
+
+
+@pytest.mark.parametrize(
+    "run",
+    [
+        None,
+        {
+            "id": 7,
+            "run_attempt": 1,
+            "status": "completed",
+            "conclusion": "startup_failure",
+            "html_url": "https://github.com/openwisp/repo/actions/runs/7",
+        },
+    ],
+)
+def test_unusable_ci_finishes_without_approval(api, run):
+    api.ci_run.return_value = run
+    with patch("review_check.subprocess.check_output", return_value='{"id": 55}') as gh:
+        assert check_ci(api, 9, request(), {})[0] == "stopped"
+        assert json.loads(gh.call_args.kwargs["input"])["conclusion"] == "neutral"
+
+
+@pytest.mark.parametrize(
+    "event,conclusion",
+    [
+        ("approve", "success"),
+        ("request-changes", "failure"),
+        ("comment", "neutral"),
+        ("", "neutral"),
+    ],
+)
+def test_script_reports_published_verdict(tmp_path, event, conclusion):
+    gh = tmp_path / "gh"
+    gh.write_text(
+        "#!/usr/bin/env python3\nimport json, os, sys\n"
+        "assert os.environ['GH_TOKEN'] == 'workflow-token'\n"
+        "assert sys.argv[3] == 'PATCH'\n"
+        "payload = json.load(sys.stdin)\n"
+        "with open(os.environ['PAYLOAD'], 'w') as f: json.dump(payload, f)\n"
+        "print('{\"id\": 55}')\n"
+    )
+    gh.chmod(0o755)
+    payload_path = tmp_path / "payload.json"
+    result = subprocess.run(
+        [sys.executable, str(SCRIPTS / "review_check.py")],
+        env={
+            **os.environ,
+            "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            "CHECKS_TOKEN": "workflow-token",
+            "GH_TOKEN": "companion-token",
+            "REPOSITORY": "openwisp/repo",
+            "CHECK_ID": "55",
+            "CHECK_STATUS": "completed",
+            "REVIEW_EVENT": event,
+            "RUN_URL": "https://github.com/run/1",
+            "REVIEW_URL": "",
+            "PAYLOAD": str(payload_path),
+        },
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert not result.stdout
+    payload = json.loads(payload_path.read_text())
+    assert payload["status"] == "completed"
+    assert payload["conclusion"] == conclusion
+
+
+@pytest.mark.parametrize("event,conclusion", [("", "neutral"), ("approve", "success")])
+def test_closed_pr_preserves_only_an_already_published_verdict(api, event, conclusion):
+    record = {**request(), "state": "reviewing", "check_id": 55}
+    api.comment.return_value = {
+        "id": 9,
+        "performed_via_github_app": {"id": 42},
+        "body": record_body(record, "Running"),
+    }
+    api.pull.return_value = {
+        "state": "closed",
+        "head": {"sha": "a" * 40},
+        "base": {"ref": "master"},
+    }
+    with patch("review_check.subprocess.check_output", return_value='{"id": 55}') as gh:
+        finish(
+            api,
+            42,
+            1,
+            9,
+            "success" if event else "skipped",
+            "https://github.com/review/1" if event else "",
+            review_event=event,
+        )
+        assert json.loads(gh.call_args.kwargs["input"])["conclusion"] == conclusion
+
+
+def test_workflow_limits_check_permissions_to_progress_jobs():
+    workflow = SCRIPTS.parents[2] / "workflows" / "reusable-bot-ai-review.yml"
+    jobs = yaml.safe_load(workflow.read_text())["jobs"]
+    writers = {
+        name
+        for name, job in jobs.items()
+        if job["permissions"].get("checks") == "write"
+    }
+    assert writers == {
+        "gate",
+        "acknowledge",
+        "finish-ci-request",
+        "finish-review-check",
+    }
+    for job in ("finish-ci-request", "finish-review-check"):
+        assert "always()" in jobs[job]["if"]
+        assert "acknowledge" in jobs[job]["needs"]
+    assert all(
+        "CHECKS_TOKEN" not in step.get("env", {}) for step in jobs["review"]["steps"]
+    )
+
+
+def test_finish_persists_request_when_check_update_fails(api, capsys):
+    api.comment.return_value = {
+        "id": 9,
+        "performed_via_github_app": {"id": 42},
+        "body": record_body(
+            {**request(), "state": "reviewing", "check_id": 55}, "Running"
+        ),
+    }
+    api.pull.return_value = {
+        "state": "open",
+        "head": {"sha": "a" * 40},
+        "base": {"ref": "master"},
+    }
+    error = subprocess.CalledProcessError(1, "gh")
+    with patch("review_check.subprocess.check_output", side_effect=error), patch(
+        "review_check.time.sleep"
+    ):
+        finish(
+            api,
+            42,
+            1,
+            9,
+            "success",
+            "https://example.test/review/1",
+            review_event="approve",
+        )
+    assert "Could not update the review check" in capsys.readouterr().err
+    comment = {**api.comment.return_value, "body": api.update.call_args.args[1]}
+    record = parse_record(comment, 42)
+    assert record["state"] == "done"
+    assert record["check_id"] == 55
+
+
+def test_script_skips_missing_check(tmp_path):
+    result = subprocess.run(
+        [sys.executable, str(SCRIPTS / "review_check.py")],
+        env={**os.environ, "PATH": str(tmp_path), "CHECK_ID": ""},
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert not result.stdout
+
+
+def test_finish_retries_transient_check_failure(api):
+    api.comment.return_value = {
+        "id": 9,
+        "performed_via_github_app": {"id": 42},
+        "body": record_body(
+            {**request(), "state": "reviewing", "check_id": 55}, "Running"
+        ),
+    }
+    api.pull.return_value = {
+        "state": "open",
+        "head": {"sha": "a" * 40},
+        "base": {"ref": "master"},
+    }
+    error = subprocess.CalledProcessError(1, "gh")
+    with patch(
+        "review_check.subprocess.check_output",
+        side_effect=[error, '{"id": 55}'],
+    ) as gh, patch("review_check.time.sleep"):
+        finish(
+            api,
+            42,
+            1,
+            9,
+            "success",
+            "https://example.test/review/1",
+            review_event="approve",
+        )
+        assert gh.call_count == 2
+        assert json.loads(gh.call_args.kwargs["input"])["conclusion"] == "success"

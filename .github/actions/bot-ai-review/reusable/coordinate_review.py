@@ -3,7 +3,8 @@
 import json
 import os
 
-from ci_requests import GitHub, coordinate
+from ci_requests import GitHub, coordinate, parse_record
+from review_check import update as update_check
 
 
 def prepare(
@@ -58,6 +59,15 @@ def main():
         int(os.environ["APP_ID"]),
         int(os.environ["GITHUB_RUN_ID"]),
     )
+    if result.get("stage"):
+        if result.get("record_id"):
+            record = parse_record(
+                GitHub(os.environ["REPOSITORY"]).comment(result["record_id"]),
+                int(os.environ["APP_ID"]),
+            )
+            result["check_id"] = record.get("check_id", "")
+        else:
+            update_check(result, "queued", "Review is queued.")
     # Output names are fixed and values may not introduce additional workflow
     # outputs, including when a repository variable contains a newline.
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
@@ -72,6 +82,7 @@ def main():
             "record_id",
             "run_id",
             "attempt",
+            "check_id",
         ):
             value = str(result.get(key, ""))
             if "\n" in value or "\r" in value:

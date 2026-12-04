@@ -213,7 +213,9 @@ def test_finish_persists_request_when_check_update_fails(api, capsys):
         "base": {"ref": "master"},
     }
     error = subprocess.CalledProcessError(1, "gh")
-    with patch("review_check.subprocess.check_output", side_effect=error):
+    with patch("review_check.subprocess.check_output", side_effect=error), patch(
+        "review_check.time.sleep"
+    ):
         finish(
             api,
             42,
@@ -239,3 +241,34 @@ def test_script_skips_missing_check(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     assert not result.stdout
+
+
+def test_finish_retries_transient_check_failure(api):
+    api.comment.return_value = {
+        "id": 9,
+        "performed_via_github_app": {"id": 42},
+        "body": record_body(
+            {**request(), "state": "reviewing", "check_id": 55}, "Running"
+        ),
+    }
+    api.pull.return_value = {
+        "state": "open",
+        "head": {"sha": "a" * 40},
+        "base": {"ref": "master"},
+    }
+    error = subprocess.CalledProcessError(1, "gh")
+    with patch(
+        "review_check.subprocess.check_output",
+        side_effect=[error, '{"id": 55}'],
+    ) as gh, patch("review_check.time.sleep"):
+        finish(
+            api,
+            42,
+            1,
+            9,
+            "success",
+            "https://example.test/review/1",
+            review_event="approve",
+        )
+        assert gh.call_count == 2
+        assert json.loads(gh.call_args.kwargs["input"])["conclusion"] == "success"

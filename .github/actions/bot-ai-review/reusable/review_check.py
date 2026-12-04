@@ -4,6 +4,10 @@ import json
 import os
 import subprocess
 import sys
+import time
+
+ATTEMPTS = 3
+RETRY_DELAY = 5
 
 
 def update(request, status, summary, url="", event=""):
@@ -33,26 +37,35 @@ def update(request, status, summary, url="", event=""):
         payload.update(name=f"AI {request['stage']}", head_sha=request["head_sha"])
     # The model and Companion app never receive this write-scoped workflow token.
     env = {**os.environ, "GH_TOKEN": os.environ["CHECKS_TOKEN"]}
-    try:
-        result = subprocess.check_output(
-            [
-                "gh",
-                "api",
-                "--method",
-                "PATCH" if check_id else "POST",
-                endpoint,
-                "--input",
-                "-",
-            ],
-            input=json.dumps(payload),
-            text=True,
-            env=env,
-        )
-        request["check_id"] = json.loads(result)["id"]
-    except (subprocess.CalledProcessError, ValueError, KeyError) as error:
-        # The check only mirrors progress. Callers must still save the request
-        # state, and the next update retries a check that already has an ID.
-        print(f"::warning::Could not update the review check: {error}", file=sys.stderr)
+    # Retry transient errors, as nothing retries the final update later.
+    for attempt in range(ATTEMPTS):
+        try:
+            result = subprocess.check_output(
+                [
+                    "gh",
+                    "api",
+                    "--method",
+                    "PATCH" if check_id else "POST",
+                    endpoint,
+                    "--input",
+                    "-",
+                ],
+                input=json.dumps(payload),
+                text=True,
+                env=env,
+            )
+            request["check_id"] = json.loads(result)["id"]
+            return
+        except (subprocess.CalledProcessError, ValueError, KeyError) as error:
+            if attempt + 1 < ATTEMPTS:
+                time.sleep(RETRY_DELAY)
+                continue
+            # The check only mirrors progress, so callers must still save the
+            # request state.
+            print(
+                f"::warning::Could not update the review check: {error}",
+                file=sys.stderr,
+            )
 
 
 def main():

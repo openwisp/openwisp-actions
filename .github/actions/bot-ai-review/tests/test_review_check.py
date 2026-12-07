@@ -313,14 +313,15 @@ def test_finish_retries_transient_check_failure(api):
         assert json.loads(gh.call_args.kwargs["input"])["conclusion"] == "success"
 
 
-def test_lost_create_response_reuses_created_check(api):
+def test_lost_create_response_reuses_created_check(api, monkeypatch):
+    monkeypatch.setenv("APP_ID", "42")
     record = {**request(), "comment_id": 123}
     error = subprocess.CalledProcessError(1, "gh")
     listed = json.dumps(
         {
             "check_runs": [
-                {"id": 54, "external_id": "9"},
-                {"id": 55, "external_id": "123"},
+                {"id": 54, "app": {"id": 42}, "external_id": "9"},
+                {"id": 55, "app": {"id": 42}, "external_id": "123"},
             ]
         }
     )
@@ -332,6 +333,36 @@ def test_lost_create_response_reuses_created_check(api):
     methods = [call.args[0][3] for call in gh.call_args_list]
     assert methods == ["POST", "GET"]
     assert json.loads(gh.call_args_list[0].kwargs["input"])["external_id"] == "123"
+
+
+def test_recovery_keeps_app_identity(api, monkeypatch):
+    monkeypatch.setenv("APP_ID", "42")
+    record = {**request(), "comment_id": 123}
+    runs = [
+        {"id": i, "app": {"id": app}, "external_id": "123"}
+        for i, app in [(54, 7), (55, 42)]
+    ]
+
+    def reply(argv, **kwargs):
+        if "POST" in argv:
+            raise subprocess.CalledProcessError(1, "gh")
+        return json.dumps({"check_runs": runs[1:] if "app_id=42" in argv else runs})
+
+    with patch("review_check.subprocess.check_output", side_effect=reply):
+        update(record, "queued", "Review is queued.")
+    assert record["check_id"] == 55
+
+
+def test_recovery_skipped_without_app_id(api, monkeypatch):
+    monkeypatch.delenv("APP_ID", raising=False)
+    record = {**request(), "comment_id": 123}
+    error = subprocess.CalledProcessError(1, "gh")
+    with patch(
+        "review_check.subprocess.check_output", side_effect=[error] * 3
+    ) as gh, patch("review_check.time.sleep"):
+        update(record, "queued", "Review is queued.")
+    assert "check_id" not in record
+    assert [call.args[0][3] for call in gh.call_args_list] == ["POST"] * 3
 
 
 def test_failed_record_save_completes_new_check(api):

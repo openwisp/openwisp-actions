@@ -509,7 +509,9 @@ check is in progress during review. Published approvals produce a green
 check and change requests produce a red check, with a link to the review.
 Comment-only, cancelled, skipped, and incomplete reviews finish with a
 neutral check, which does not mean approval. The review verdict, not the
-CI result, determines the final check.
+CI result, determines the final check. GitHub accepts a neutral result as
+passing a required status check, so repositories that must block merging
+until the AI approves need to enforce that separately.
 
 The Companion app needs the ``Checks: Read and write`` repository
 permission; caller jobs need no extra permissions. Checks are written on

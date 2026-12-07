@@ -12,6 +12,9 @@ RETRY_DELAY = 5
 
 def created_check(payload, env):
     """Find a check whose creation succeeded although its response was lost."""
+    app_id = os.environ.get("APP_ID")
+    if not app_id:
+        return None
     try:
         result = subprocess.check_output(
             [
@@ -22,6 +25,8 @@ def created_check(payload, env):
                 f"repos/{os.environ['REPOSITORY']}/commits/{payload['head_sha']}/check-runs",
                 "-f",
                 f"check_name={payload['name']}",
+                "-f",
+                f"app_id={app_id}",
                 "-f",
                 "filter=all",
                 "-f",
@@ -34,7 +39,10 @@ def created_check(payload, env):
     except (subprocess.CalledProcessError, ValueError, KeyError):
         return None
     for run in runs:
-        if run.get("external_id") == payload["external_id"]:
+        if (
+            str((run.get("app") or {}).get("id")) == app_id
+            and run.get("external_id") == payload["external_id"]
+        ):
             return run["id"]
     return None
 

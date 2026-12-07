@@ -388,7 +388,7 @@ def test_recovery_keeps_app_identity(api, monkeypatch):
     def reply(argv, **kwargs):
         if "POST" in argv:
             raise subprocess.CalledProcessError(1, "gh")
-        return json.dumps({"check_runs": runs[1:] if "app_id=42" in argv else runs})
+        return json.dumps({"total_count": 2, "check_runs": runs})
 
     with patch("report_review_status.subprocess.check_output", side_effect=reply):
         update(record, "queued", "Review is queued.")
@@ -452,11 +452,27 @@ def test_confirmed_absence_retries_create(api, monkeypatch):
     error = subprocess.CalledProcessError(1, "gh")
     with patch(
         "report_review_status.subprocess.check_output",
-        side_effect=[error, '{"check_runs": []}', '{"id": 56}'],
+        side_effect=[error, '{"total_count": 0, "check_runs": []}', '{"id": 56}'],
     ) as gh, patch("report_review_status.time.sleep"):
         update(record, "queued", "Review is queued.")
     assert record["check_run_id"] == 56
     assert [call.args[0][3] for call in gh.call_args_list] == ["POST", "GET", "POST"]
+
+
+def test_truncated_lookup_does_not_repeat_create(api, monkeypatch):
+    monkeypatch.setenv("APP_ID", "42")
+    record = {**request(), "comment_id": 123}
+    error = subprocess.CalledProcessError(1, "gh")
+    runs = [{"id": i, "app": {"id": 42}, "external_id": "9"} for i in range(100)]
+    listed = json.dumps({"total_count": 101, "check_runs": runs})
+    with patch(
+        "report_review_status.subprocess.check_output",
+        side_effect=[error, listed, '{"id": 1000}'],
+    ) as gh, patch("report_review_status.time.sleep"):
+        update(record, "queued", "Review is queued.")
+    assert "check_run_id" not in record
+    assert record["check_run_unconfirmed"] is True
+    assert [call.args[0][3] for call in gh.call_args_list] == ["POST", "GET"]
 
 
 def test_recovery_needs_app_id(api, monkeypatch):

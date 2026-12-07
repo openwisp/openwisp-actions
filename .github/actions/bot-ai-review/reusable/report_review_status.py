@@ -37,10 +37,13 @@ def find_check_run(request, env):
         env=env,
     )
     external_id = str(request["comment_id"])
-    for run in json.loads(result)["check_runs"]:
+    data = json.loads(result)
+    for run in data["check_runs"]:
         app = run.get("app") or {}
         if str(app.get("id")) == app_id and run.get("external_id") == external_id:
             return run["id"]
+    if data["total_count"] > len(data["check_runs"]):
+        raise ValueError("Check run lookup was truncated")
     return None
 
 

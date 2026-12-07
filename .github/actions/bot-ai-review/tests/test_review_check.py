@@ -1,4 +1,4 @@
-"""Exercise check transitions and the dedicated workflow-token boundary."""
+"""Exercise check transitions and the dedicated checks-token boundary."""
 
 import json
 import os
@@ -18,7 +18,7 @@ from ci_requests import check_ci, finish, parse_record, record_body  # noqa: E40
 
 @pytest.fixture
 def api(monkeypatch):
-    monkeypatch.setenv("CHECKS_TOKEN", "workflow-token")
+    monkeypatch.setenv("CHECKS_TOKEN", "checks-token")
     monkeypatch.setenv("GH_TOKEN", "companion-token")
     monkeypatch.setenv("REPOSITORY", "openwisp/repo")
     monkeypatch.setattr("ci_requests.STATE_KEY", b"test-key")
@@ -50,7 +50,7 @@ def test_waiting_then_failed_ci_reuses_check_and_can_approve(api):
         assert payload["head_sha"] == "a" * 40
         assert payload["details_url"].endswith("/runs/7")
         assert "conclusion" not in payload
-        assert gh.call_args.kwargs["env"]["GH_TOKEN"] == "workflow-token"
+        assert gh.call_args.kwargs["env"]["GH_TOKEN"] == "checks-token"
         comment = {
             "id": 9,
             "performed_via_github_app": {"id": 42},
@@ -118,7 +118,7 @@ def test_script_reports_published_verdict(tmp_path, event, conclusion):
     gh = tmp_path / "gh"
     gh.write_text(
         "#!/usr/bin/env python3\nimport json, os, sys\n"
-        "assert os.environ['GH_TOKEN'] == 'workflow-token'\n"
+        "assert os.environ['GH_TOKEN'] == 'checks-token'\n"
         "assert sys.argv[3] == 'PATCH'\n"
         "payload = json.load(sys.stdin)\n"
         "with open(os.environ['PAYLOAD'], 'w') as f: json.dump(payload, f)\n"
@@ -131,7 +131,7 @@ def test_script_reports_published_verdict(tmp_path, event, conclusion):
         env={
             **os.environ,
             "PATH": f"{tmp_path}:{os.environ['PATH']}",
-            "CHECKS_TOKEN": "workflow-token",
+            "CHECKS_TOKEN": "checks-token",
             "GH_TOKEN": "companion-token",
             "REPOSITORY": "openwisp/repo",
             "CHECK_ID": "55",
@@ -180,11 +180,18 @@ def test_closed_pr_preserves_only_an_already_published_verdict(api, event, concl
 def test_workflow_limits_check_permissions_to_progress_jobs():
     workflow = SCRIPTS.parents[2] / "workflows" / "reusable-bot-ai-review.yml"
     jobs = yaml.safe_load(workflow.read_text())["jobs"]
-    writers = {
-        name
-        for name, job in jobs.items()
-        if job["permissions"].get("checks") == "write"
-    }
+    assert not any("checks" in job["permissions"] for job in jobs.values())
+    writers = set()
+    for name, job in jobs.items():
+        for step in job["steps"]:
+            options = step.get("with", {})
+            if options.get("permission-checks") == "write":
+                assert set(options) == {"app-id", "private-key", "permission-checks"}
+                assert step["continue-on-error"] is True
+                writers.add(name)
+            token = step.get("env", {}).get("CHECKS_TOKEN")
+            if token:
+                assert token == "${{ steps.checks-token.outputs.token }}"
     assert writers == {
         "gate",
         "acknowledge",

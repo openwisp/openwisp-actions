@@ -511,12 +511,11 @@ Comment-only, cancelled, skipped, and incomplete reviews finish with a
 neutral check, which does not mean approval. The review verdict, not the
 CI result, determines the final check.
 
-Caller jobs must grant ``checks: write`` as shown in the `example caller
-<.github/workflows/bot-ai-review.yml>`_. Checks use the caller
-repository's workflow token on the PR head SHA, including for fork PRs.
-The Companion app does not need additional permissions. The write token is
-used only by the trusted coordinator and progress jobs, outside the review
-sandbox.
+The Companion app needs the ``Checks: Read and write`` repository
+permission; caller jobs need no extra permissions. Checks are written on
+the PR head SHA, including for fork PRs, with an app token limited to
+``checks: write``. That token is used only by the trusted coordinator and
+progress jobs, outside the review sandbox.
 
 Review flow
 +++++++++++

@@ -1,4 +1,4 @@
-"""Report review progress using the workflow token, separate from the Companion app."""
+"""Report review progress with an app token limited to checks."""
 
 import json
 import os
@@ -35,7 +35,7 @@ def update(request, status, summary, url="", event=""):
         endpoint += f"/{int(check_id)}"
     else:
         payload.update(name=f"AI {request['stage']}", head_sha=request["head_sha"])
-    # The model and Companion app never receive this write-scoped workflow token.
+    # The model never receives this token.
     env = {**os.environ, "GH_TOKEN": os.environ["CHECKS_TOKEN"]}
     # Retry transient errors, as nothing retries the final update later.
     for attempt in range(ATTEMPTS):

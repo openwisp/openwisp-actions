@@ -34,7 +34,6 @@ jobs:
       group: ai-review-coordinator-${{ github.repository }}
       queue: max
     permissions:
-      checks: write # Creates and resumes the check on the reviewed commit.
       contents: read # Checks CI entry points on the trusted base revision.
     outputs:
       stage: ${{ steps.coordinate.outputs.stage }}
@@ -117,6 +116,19 @@ jobs:
           permission-pull-requests: write
           permission-actions: read
 
+      - name: Generate checks app token
+        id: checks-token
+        continue-on-error: true
+        if: >
+          steps.command.outputs.stage != '' ||
+          (inputs.wait_for_ci && github.event.comment.user.type == 'Bot' &&
+          startsWith(github.event.comment.body, '/ai-review-resume '))
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.PRIVATE_KEY }}
+          permission-checks: write
+
       - name: Coordinate review request
         if: >
           steps.command.outputs.stage != '' ||
@@ -130,7 +142,7 @@ jobs:
           APP_ID: ${{ secrets.APP_ID }}
           CI_STATE_KEY: ${{ inputs.wait_for_ci && secrets.PRIVATE_KEY || '' }}
           CI_ENABLED: ${{ inputs.wait_for_ci }}
-          CHECKS_TOKEN: ${{ github.token }}
+          CHECKS_TOKEN: ${{ steps.checks-token.outputs.token }}
           STAGE: ${{ steps.command.outputs.stage }}
           MODEL: ${{ steps.command.outputs.model }}
           EFFORT: ${{ steps.command.outputs.effort }}
@@ -190,16 +202,24 @@ jobs:
     if: needs.gate.outputs.stage != ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      checks: write # Marks the review check in progress.
+    permissions: {}
     outputs:
       reaction_id: ${{ steps.reaction.outputs.reaction_id }}
     steps:
       - *trusted_checkout
 
+      - name: Generate checks app token
+        id: checks-token
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.PRIVATE_KEY }}
+          permission-checks: write
+
       - name: Mark review in progress
         env:
-          CHECKS_TOKEN: ${{ github.token }}
+          CHECKS_TOKEN: ${{ steps.checks-token.outputs.token }}
           REPOSITORY: ${{ github.repository }}
           CHECK_ID: ${{ needs.gate.outputs.check_id }}
           CHECK_STATUS: in_progress
@@ -628,10 +648,18 @@ jobs:
       group: ai-review-coordinator-${{ github.repository }}
       queue: max
     permissions:
-      checks: write # Completes the check stored in the signed CI request.
       contents: read
     steps:
       - *trusted_checkout
+
+      - name: Generate checks app token
+        id: checks-token
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.PRIVATE_KEY }}
+          permission-checks: write
 
       - name: Generate write app token
         id: app-token
@@ -647,7 +675,7 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           APP_ID: ${{ secrets.APP_ID }}
           CI_STATE_KEY: ${{ secrets.PRIVATE_KEY }}
-          CHECKS_TOKEN: ${{ github.token }}
+          CHECKS_TOKEN: ${{ steps.checks-token.outputs.token }}
           PR_NUMBER: ${{ github.event.issue.number }}
           RECORD_ID: ${{ needs.gate.outputs.record_id }}
           PUBLISH_RESULT: ${{ needs.publish.result }}
@@ -663,14 +691,22 @@ jobs:
     if: always() && needs.gate.outputs.check_id != '' && needs.gate.outputs.record_id == ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      checks: write # Completes checks for reviews that do not wait for CI.
+    permissions: {}
     steps:
       - *trusted_checkout
 
+      - name: Generate checks app token
+        id: checks-token
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.PRIVATE_KEY }}
+          permission-checks: write
+
       - name: Complete check from published verdict
         env:
-          CHECKS_TOKEN: ${{ github.token }}
+          CHECKS_TOKEN: ${{ steps.checks-token.outputs.token }}
           REPOSITORY: ${{ github.repository }}
           CHECK_ID: ${{ needs.gate.outputs.check_id }}
           CHECK_STATUS: completed

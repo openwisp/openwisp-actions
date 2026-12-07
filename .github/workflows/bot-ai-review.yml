@@ -25,7 +25,6 @@ jobs:
          (github.event.comment.user.type == 'Bot' &&
           startsWith(github.event.comment.body, '/ai-review-resume ')))))
     permissions:
-      checks: write # Reports review progress on the PR head, including fork PRs.
       contents: read
       issues: read # Reads the issues linked in the pull request description.
       pull-requests: read # Reads the pull request description, reviews and comments.

@@ -26,7 +26,9 @@ def record_body(request, message):
 
 def update_record(api, comment_id, request, message):
     """Persist the check ID in the signed request so a later workflow can update it."""
+    new_check = False
     if os.environ.get("CHECKS_TOKEN"):
+        new_check = not request.get("check_id")
         status = "completed" if request["state"] == "done" else "queued"
         url = request.get("review_url", "")
         if not url and request.get("run_id"):
@@ -36,7 +38,19 @@ def update_record(api, comment_id, request, message):
         if request["state"] == "reviewing":
             status = "in_progress"
         update_check(request, status, message, url, request.get("review_event", ""))
-    api.update(comment_id, record_body(request, message))
+        new_check = (
+            new_check and bool(request.get("check_id")) and status != "completed"
+        )
+    try:
+        api.update(comment_id, record_body(request, message))
+    except Exception:
+        if new_check:
+            update_check(
+                request,
+                "completed",
+                "Could not save the review request. Request another review.",
+            )
+        raise
 
 
 def parse_record(comment, app_id):

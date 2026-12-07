@@ -10,6 +10,35 @@ ATTEMPTS = 3
 RETRY_DELAY = 5
 
 
+def created_check(payload, env):
+    """Find a check whose creation succeeded although its response was lost."""
+    try:
+        result = subprocess.check_output(
+            [
+                "gh",
+                "api",
+                "--method",
+                "GET",
+                f"repos/{os.environ['REPOSITORY']}/commits/{payload['head_sha']}/check-runs",
+                "-f",
+                f"check_name={payload['name']}",
+                "-f",
+                "filter=all",
+                "-f",
+                "per_page=100",
+            ],
+            text=True,
+            env=env,
+        )
+        runs = json.loads(result)["check_runs"]
+    except (subprocess.CalledProcessError, ValueError, KeyError):
+        return None
+    for run in runs:
+        if run.get("external_id") == payload["external_id"]:
+            return run["id"]
+    return None
+
+
 def update(request, status, summary, url="", event=""):
     title = summary.splitlines()[0]
     if status == "completed":
@@ -35,6 +64,8 @@ def update(request, status, summary, url="", event=""):
         endpoint += f"/{int(check_id)}"
     else:
         payload.update(name=f"AI {request['stage']}", head_sha=request["head_sha"])
+        if request.get("comment_id"):
+            payload["external_id"] = str(request["comment_id"])
     # The model never receives this token.
     env = {**os.environ, "GH_TOKEN": os.environ["CHECKS_TOKEN"]}
     # Retry transient errors, as nothing retries the final update later.
@@ -57,6 +88,11 @@ def update(request, status, summary, url="", event=""):
             request["check_id"] = json.loads(result)["id"]
             return
         except (subprocess.CalledProcessError, ValueError, KeyError) as error:
+            if payload.get("external_id"):
+                found = created_check(payload, env)
+                if found:
+                    request["check_id"] = found
+                    return
             if attempt + 1 < ATTEMPTS:
                 time.sleep(RETRY_DELAY)
                 continue

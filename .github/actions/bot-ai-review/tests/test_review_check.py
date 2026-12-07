@@ -19,7 +19,9 @@ from ci_requests import (  # noqa: E402
     finish,
     parse_record,
     record_body,
+    update_record,
 )
+from review_check import update  # noqa: E402
 
 
 @pytest.fixture
@@ -309,3 +311,35 @@ def test_finish_retries_transient_check_failure(api):
         )
         assert gh.call_count == 2
         assert json.loads(gh.call_args.kwargs["input"])["conclusion"] == "success"
+
+
+def test_lost_create_response_reuses_created_check(api):
+    record = {**request(), "comment_id": 123}
+    error = subprocess.CalledProcessError(1, "gh")
+    listed = json.dumps(
+        {
+            "check_runs": [
+                {"id": 54, "external_id": "9"},
+                {"id": 55, "external_id": "123"},
+            ]
+        }
+    )
+    with patch(
+        "review_check.subprocess.check_output", side_effect=[error, listed]
+    ) as gh, patch("review_check.time.sleep"):
+        update(record, "queued", "Review is queued.")
+    assert record["check_id"] == 55
+    methods = [call.args[0][3] for call in gh.call_args_list]
+    assert methods == ["POST", "GET"]
+    assert json.loads(gh.call_args_list[0].kwargs["input"])["external_id"] == "123"
+
+
+def test_failed_record_save_completes_new_check(api):
+    api.update.side_effect = RuntimeError("comment update failed")
+    record = {**request(), "comment_id": 123}
+    with patch("review_check.subprocess.check_output", return_value='{"id": 55}') as gh:
+        with pytest.raises(RuntimeError):
+            update_record(api, 9, record, "Checking primary CI.")
+    assert [call.args[0][3] for call in gh.call_args_list] == ["POST", "PATCH"]
+    assert gh.call_args.args[0][4].endswith("/check-runs/55")
+    assert json.loads(gh.call_args.kwargs["input"])["conclusion"] == "neutral"

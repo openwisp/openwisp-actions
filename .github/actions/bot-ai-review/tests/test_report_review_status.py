@@ -500,6 +500,29 @@ def test_failed_record_save_completes_new_check(api):
     assert json.loads(gh.call_args.kwargs["input"])["conclusion"] == "neutral"
 
 
+def test_failed_record_save_recovers_unconfirmed_check(api, monkeypatch):
+    monkeypatch.setenv("APP_ID", "42")
+    api.update.side_effect = RuntimeError("comment update failed")
+    record = {**request(), "comment_id": 123}
+    error = subprocess.CalledProcessError(1, "gh")
+    listed = json.dumps(
+        {
+            "total_count": 1,
+            "check_runs": [{"id": 55, "app": {"id": 42}, "external_id": "123"}],
+        }
+    )
+    with patch(
+        "report_review_status.subprocess.check_output",
+        side_effect=[error, error, listed, '{"id": 55}'],
+    ) as gh, patch("report_review_status.time.sleep"):
+        with pytest.raises(RuntimeError):
+            save_request_comment(api, 9, record, "Checking primary CI.")
+    methods = [call.args[0][3] for call in gh.call_args_list]
+    assert methods == ["POST", "GET", "GET", "PATCH"]
+    assert gh.call_args.args[0][4].endswith("/check-runs/55")
+    assert json.loads(gh.call_args.kwargs["input"])["conclusion"] == "neutral"
+
+
 def test_check_titles_omit_links_and_commit(api):
     record = request()
     run = {

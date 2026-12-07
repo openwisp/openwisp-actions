@@ -47,7 +47,9 @@ def save_request_comment(api, comment_id, request, message, title=""):
         )
         created_check_run = (
             created_check_run
-            and bool(request.get("check_run_id"))
+            and bool(
+                request.get("check_run_id") or request.get("check_run_unconfirmed")
+            )
             and status != "completed"
         )
     try:

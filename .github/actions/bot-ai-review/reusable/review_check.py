@@ -11,7 +11,7 @@ RETRY_DELAY = 5
 ERRORS = (subprocess.CalledProcessError, ValueError, KeyError)
 
 
-def created_check(payload, env):
+def created_check(request, env):
     """Find a check whose creation succeeded although its response was lost.
 
     Return None only when no such check exists; raise when that is unknown.
@@ -23,9 +23,9 @@ def created_check(payload, env):
             "api",
             "--method",
             "GET",
-            f"repos/{os.environ['REPOSITORY']}/commits/{payload['head_sha']}/check-runs",
+            f"repos/{os.environ['REPOSITORY']}/commits/{request['head_sha']}/check-runs",
             "-f",
-            f"check_name={payload['name']}",
+            f"check_name=AI {request['stage']}",
             "-f",
             f"app_id={app_id}",
             "-f",
@@ -36,16 +36,32 @@ def created_check(payload, env):
         text=True,
         env=env,
     )
+    external_id = str(request["comment_id"])
     for run in json.loads(result)["check_runs"]:
-        if (
-            str((run.get("app") or {}).get("id")) == app_id
-            and run.get("external_id") == payload["external_id"]
-        ):
+        app = run.get("app") or {}
+        if str(app.get("id")) == app_id and run.get("external_id") == external_id:
             return run["id"]
     return None
 
 
+def warn(error):
+    # The check only mirrors progress, so callers must still save the
+    # request state.
+    print(f"::warning::Could not update the review check: {error}", file=sys.stderr)
+
+
 def update(request, status, summary, url="", event=""):
+    # The model never receives this token.
+    env = {**os.environ, "GH_TOKEN": os.environ["CHECKS_TOKEN"]}
+    if request.get("check_unconfirmed") and not request.get("check_id"):
+        try:
+            found = created_check(request, env)
+        except ERRORS as error:
+            warn(error)
+            return
+        del request["check_unconfirmed"]
+        if found:
+            request["check_id"] = found
     title = summary.splitlines()[0]
     if status == "completed":
         title = {
@@ -72,8 +88,6 @@ def update(request, status, summary, url="", event=""):
         payload.update(name=f"AI {request['stage']}", head_sha=request["head_sha"])
         if request.get("comment_id"):
             payload["external_id"] = str(request["comment_id"])
-    # The model never receives this token.
-    env = {**os.environ, "GH_TOKEN": os.environ["CHECKS_TOKEN"]}
     # Retry transient errors, as nothing retries the final update later.
     for attempt in range(ATTEMPTS):
         try:
@@ -97,21 +111,17 @@ def update(request, status, summary, url="", event=""):
             failure = error
             if payload.get("external_id"):
                 try:
-                    found = created_check(payload, env)
+                    found = created_check(request, env)
                 except ERRORS as lookup_error:
                     failure = lookup_error
+                    request["check_unconfirmed"] = True
                     break
                 if found:
                     request["check_id"] = found
                     return
             if attempt + 1 < ATTEMPTS:
                 time.sleep(RETRY_DELAY)
-    # The check only mirrors progress, so callers must still save the
-    # request state.
-    print(
-        f"::warning::Could not update the review check: {failure}",
-        file=sys.stderr,
-    )
+    warn(failure)
 
 
 def main():

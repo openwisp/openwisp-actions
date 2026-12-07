@@ -13,6 +13,7 @@ import yaml
 SCRIPTS = Path(__file__).resolve().parents[1] / "reusable"
 sys.path.insert(0, str(SCRIPTS))
 
+import ci_requests  # noqa: E402
 from ci_requests import (  # noqa: E402
     check_ci,
     coordinate,
@@ -395,6 +396,43 @@ def test_failed_lookup_does_not_repeat_ambiguous_create(api, monkeypatch):
         update(record, "queued", "Review is queued.")
     assert "check_id" not in record
     assert [call.args[0][3] for call in gh.call_args_list] == ["POST", "GET"]
+
+
+def test_registration_does_not_repeat_ambiguous_create(api, monkeypatch):
+    monkeypatch.setenv("APP_ID", "42")
+    api.comments.return_value = []
+    api.create.return_value = 9
+    api.ci_run.return_value = {
+        "id": 7,
+        "run_attempt": 1,
+        "status": "in_progress",
+        "html_url": "https://github.com/openwisp/repo/actions/runs/7",
+    }
+    record = {**request(), "comment_id": 123}
+    error = subprocess.CalledProcessError(1, "gh")
+    with patch(
+        "review_check.subprocess.check_output",
+        side_effect=[error] * 3,
+    ) as gh, patch("review_check.time.sleep"):
+        ci_requests.register(api, 42, 17, record, {})
+    assert [call.args[0][3] for call in gh.call_args_list] == ["POST", "GET", "GET"]
+    assert record["check_unconfirmed"] is True
+
+
+def test_unconfirmed_check_is_recovered_before_next_update(api, monkeypatch):
+    monkeypatch.setenv("APP_ID", "42")
+    record = {**request(), "comment_id": 123, "check_unconfirmed": True}
+    listed = json.dumps(
+        {"check_runs": [{"id": 55, "app": {"id": 42}, "external_id": "123"}]}
+    )
+    with patch(
+        "review_check.subprocess.check_output", side_effect=[listed, '{"id": 55}']
+    ) as gh:
+        update(record, "in_progress", "Review is running.")
+    assert record["check_id"] == 55
+    assert "check_unconfirmed" not in record
+    assert [call.args[0][3] for call in gh.call_args_list] == ["GET", "PATCH"]
+    assert gh.call_args.args[0][4].endswith("/check-runs/55")
 
 
 def test_confirmed_absence_retries_create(api, monkeypatch):

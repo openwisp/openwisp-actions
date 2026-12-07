@@ -382,7 +382,7 @@ def check_ci(api, comment_id, request, pr):
     elif state == "ready":
         title = "Review is running."
         waiting = request.get("waiting_message")
-        update = "Update: review is running."
+        update = "Review is running."
         message = f"{waiting}\n\n{update}" if waiting else update
     else:
         message = f"CI did not finish successfully or fail: {run['html_url']}. Request a new review."

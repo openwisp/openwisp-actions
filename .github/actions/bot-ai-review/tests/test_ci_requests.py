@@ -1120,7 +1120,7 @@ class TestCIRequests(unittest.TestCase):
         waiting = api.body.split("\n\n<!--", 1)[0]
         run.update(status="completed", conclusion="success")
         check_ci(api, 9, request, {})
-        self.assertTrue(api.body.startswith(waiting + "\n\nUpdate: review is running."))
+        self.assertTrue(api.body.startswith(waiting + "\n\nReview is running."))
         finish(api, 42, 17, 9, "success", "https://example.test/review")
         self.assertTrue(
             api.body.startswith(

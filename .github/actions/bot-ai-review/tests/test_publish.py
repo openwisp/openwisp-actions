@@ -233,6 +233,18 @@ class TestPublish(unittest.TestCase):
         self.assertNotEqual(status, 0)
         self.assertNotIn("review_event=approve", output)
 
+    def test_partial_split_change_request_reports_published_verdict(self):
+        status, log, output = publish(
+            CHANGES,
+            comments=(COMMENT, {"file": "b.py", "line": 9, "body": "x" * 33000}),
+            fail_large=True,
+            fail_followup=True,
+            capture_output=True,
+        )
+        self.assertNotEqual(status, 0)
+        self.assertIn("posted REQUEST_CHANGES", log)
+        self.assertIn("review_event=request-changes\n", output)
+
     def test_changed_head_stops_publication_and_dismissal(self):
         status, log = publish(CHANGES, remote_head="b" * 40)
         self.assertNotEqual(status, 0)

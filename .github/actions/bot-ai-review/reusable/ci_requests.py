@@ -131,7 +131,7 @@ def register(api, app_id, pr_number, request, pr):
                 old,
                 "Previous review ended without cleanup.",
             )
-    request = {**request, "state": "waiting"}
+    request["state"] = "waiting"
     # Bind the signed request to its actual comment ID before checking CI.
     # A completion during registration is caught by the subsequent CI check.
     comment_id = api.create(pr_number, "Checking primary CI.")
@@ -189,6 +189,7 @@ def coordinate(
         "record_id": record_id,
         "run_id": run["id"],
         "attempt": run["run_attempt"],
+        "check_id": request.get("check_id", ""),
     }
 
 

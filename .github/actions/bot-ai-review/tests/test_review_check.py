@@ -13,7 +13,13 @@ import yaml
 SCRIPTS = Path(__file__).resolve().parents[1] / "reusable"
 sys.path.insert(0, str(SCRIPTS))
 
-from ci_requests import check_ci, finish, parse_record, record_body  # noqa: E402
+from ci_requests import (  # noqa: E402
+    check_ci,
+    coordinate,
+    finish,
+    parse_record,
+    record_body,
+)
 
 
 @pytest.fixture
@@ -83,6 +89,30 @@ def test_waiting_then_failed_ci_reuses_check_and_can_approve(api):
         payload = json.loads(gh.call_args.kwargs["input"])
         assert payload["conclusion"] == "success"
         assert payload["details_url"] == "https://github.com/review/1"
+
+
+def test_ready_request_returns_check_without_rereading_record(api):
+    api.comments.return_value = []
+    api.create.return_value = 9
+    api.comment.side_effect = RuntimeError("record lookup must not be needed")
+    api.pull.return_value = {
+        "state": "open",
+        "head": {"sha": "a" * 40},
+        "base": {"ref": "master"},
+    }
+    api.ci_run.return_value = {
+        "id": 7,
+        "run_attempt": 1,
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/openwisp/repo/actions/runs/7",
+    }
+    new = {key: request()[key] for key in ("stage", "head_sha", "base_ref")}
+    with patch("review_check.subprocess.check_output", return_value='{"id": 55}'):
+        result = coordinate(api, 42, "openwisp/repo", 17, new, None)
+    assert result["record_id"] == 9
+    assert result["check_id"] == 55
+    api.comment.assert_not_called()
 
 
 @pytest.mark.parametrize(

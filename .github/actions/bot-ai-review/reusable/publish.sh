@@ -106,6 +106,10 @@ if ! post_review >"$RESPONSE" 2>"$ERROR"; then
     fi
     jq -n '[]' >"$COMMENTS"
     post_review >"$RESPONSE"
+    if [ "$EVENT" = request-changes ] && [ -n "${GITHUB_OUTPUT:-}" ]; then
+      printf 'review_event=%s\n' "$EVENT" >> "$GITHUB_OUTPUT"
+      EVENT_REPORTED=true
+    fi
     for ((INDEX = 1; INDEX < CHUNK_COUNT; INDEX++)); do
       jq -n --slurpfile chunks "$CHUNKS" --argjson index "$INDEX" --arg commit "$HEAD_SHA" \
         '{body: $chunks[0][$index], commit_id: $commit, event: "COMMENT"}' |
@@ -127,7 +131,9 @@ if ! post_review >"$RESPONSE" 2>"$ERROR"; then
   fi
 fi
 if [ -n "${GITHUB_OUTPUT:-}" ]; then
-  printf 'review_event=%s\n' "$EVENT" >> "$GITHUB_OUTPUT"
+  if [ "${EVENT_REPORTED:-false}" = false ]; then
+    printf 'review_event=%s\n' "$EVENT" >> "$GITHUB_OUTPUT"
+  fi
   # Use the successful publication response, including the final split approval.
   if [ "${CI_AWARE:-false}" != true ]; then
     RESPONSE_URL=$(jq -Rsr '

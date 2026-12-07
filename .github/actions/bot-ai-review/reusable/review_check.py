@@ -8,37 +8,35 @@ import time
 
 ATTEMPTS = 3
 RETRY_DELAY = 5
+ERRORS = (subprocess.CalledProcessError, ValueError, KeyError)
 
 
 def created_check(payload, env):
-    """Find a check whose creation succeeded although its response was lost."""
-    app_id = os.environ.get("APP_ID")
-    if not app_id:
-        return None
-    try:
-        result = subprocess.check_output(
-            [
-                "gh",
-                "api",
-                "--method",
-                "GET",
-                f"repos/{os.environ['REPOSITORY']}/commits/{payload['head_sha']}/check-runs",
-                "-f",
-                f"check_name={payload['name']}",
-                "-f",
-                f"app_id={app_id}",
-                "-f",
-                "filter=all",
-                "-f",
-                "per_page=100",
-            ],
-            text=True,
-            env=env,
-        )
-        runs = json.loads(result)["check_runs"]
-    except (subprocess.CalledProcessError, ValueError, KeyError):
-        return None
-    for run in runs:
+    """Find a check whose creation succeeded although its response was lost.
+
+    Return None only when no such check exists; raise when that is unknown.
+    """
+    app_id = os.environ["APP_ID"]
+    result = subprocess.check_output(
+        [
+            "gh",
+            "api",
+            "--method",
+            "GET",
+            f"repos/{os.environ['REPOSITORY']}/commits/{payload['head_sha']}/check-runs",
+            "-f",
+            f"check_name={payload['name']}",
+            "-f",
+            f"app_id={app_id}",
+            "-f",
+            "filter=all",
+            "-f",
+            "per_page=100",
+        ],
+        text=True,
+        env=env,
+    )
+    for run in json.loads(result)["check_runs"]:
         if (
             str((run.get("app") or {}).get("id")) == app_id
             and run.get("external_id") == payload["external_id"]
@@ -95,21 +93,25 @@ def update(request, status, summary, url="", event=""):
             )
             request["check_id"] = json.loads(result)["id"]
             return
-        except (subprocess.CalledProcessError, ValueError, KeyError) as error:
+        except ERRORS as error:
+            failure = error
             if payload.get("external_id"):
-                found = created_check(payload, env)
+                try:
+                    found = created_check(payload, env)
+                except ERRORS as lookup_error:
+                    failure = lookup_error
+                    break
                 if found:
                     request["check_id"] = found
                     return
             if attempt + 1 < ATTEMPTS:
                 time.sleep(RETRY_DELAY)
-                continue
-            # The check only mirrors progress, so callers must still save the
-            # request state.
-            print(
-                f"::warning::Could not update the review check: {error}",
-                file=sys.stderr,
-            )
+    # The check only mirrors progress, so callers must still save the
+    # request state.
+    print(
+        f"::warning::Could not update the review check: {failure}",
+        file=sys.stderr,
+    )
 
 
 def main():

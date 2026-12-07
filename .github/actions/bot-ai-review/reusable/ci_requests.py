@@ -154,8 +154,9 @@ def register(api, app_id, pr_number, request, pr):
     return check_ci(api, comment_id, request, pr)
 
 
-def resume(api, comment, app_id, pr, review_run_id=None):
-    request = parse_record(comment, app_id)
+def resume(api, comment, app_id, pr, review_run_id=None, request=None):
+    if request is None:
+        request = parse_record(comment, app_id)
     if not request or request.get("state") != "waiting":
         return "ignored", None, None
     request["review_run_id"] = review_run_id
@@ -195,7 +196,7 @@ def coordinate(
             return {}
         state, record_id, run = register(api, app_id, pr_number, request, pr)
     else:
-        state, record_id, run = resume(api, comment, app_id, pr, review_run_id)
+        state, record_id, run = resume(api, comment, app_id, pr, review_run_id, request)
     if state != "ready":
         return {}
     return {

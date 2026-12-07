@@ -117,6 +117,37 @@ def test_ready_request_returns_check_without_rereading_record(api):
     api.comment.assert_not_called()
 
 
+def test_resumed_request_returns_its_new_check(api):
+    record = {**request(), "repository": "openwisp/repo", "pr_number": 17}
+    api.comment.return_value = {
+        "id": 9,
+        "issue_url": "https://api.github.com/repos/openwisp/repo/issues/17",
+        "performed_via_github_app": {"id": 42},
+        "body": record_body(record, "Waiting for CI."),
+    }
+    api.pull.return_value = {
+        "state": "open",
+        "head": {"sha": "a" * 40},
+        "base": {"ref": "master"},
+    }
+    api.ci_run.return_value = {
+        "id": 7,
+        "run_attempt": 1,
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/openwisp/repo/actions/runs/7",
+    }
+    dispatch = {
+        "id": 3,
+        "body": "/ai-review-resume 9",
+        "performed_via_github_app": {"id": 42},
+    }
+    with patch("review_check.subprocess.check_output", return_value='{"id": 55}'):
+        result = coordinate(api, 42, "openwisp/repo", 17, None, dispatch)
+    assert result["record_id"] == 9
+    assert result["check_id"] == 55
+
+
 @pytest.mark.parametrize(
     "run",
     [
@@ -353,7 +384,33 @@ def test_recovery_keeps_app_identity(api, monkeypatch):
     assert record["check_id"] == 55
 
 
-def test_recovery_skipped_without_app_id(api, monkeypatch):
+def test_failed_lookup_does_not_repeat_ambiguous_create(api, monkeypatch):
+    monkeypatch.setenv("APP_ID", "42")
+    record = {**request(), "comment_id": 123}
+    error = subprocess.CalledProcessError(1, "gh")
+    with patch(
+        "review_check.subprocess.check_output",
+        side_effect=[error, error, '{"id": 56}'],
+    ) as gh, patch("review_check.time.sleep"):
+        update(record, "queued", "Review is queued.")
+    assert "check_id" not in record
+    assert [call.args[0][3] for call in gh.call_args_list] == ["POST", "GET"]
+
+
+def test_confirmed_absence_retries_create(api, monkeypatch):
+    monkeypatch.setenv("APP_ID", "42")
+    record = {**request(), "comment_id": 123}
+    error = subprocess.CalledProcessError(1, "gh")
+    with patch(
+        "review_check.subprocess.check_output",
+        side_effect=[error, '{"check_runs": []}', '{"id": 56}'],
+    ) as gh, patch("review_check.time.sleep"):
+        update(record, "queued", "Review is queued.")
+    assert record["check_id"] == 56
+    assert [call.args[0][3] for call in gh.call_args_list] == ["POST", "GET", "POST"]
+
+
+def test_recovery_needs_app_id(api, monkeypatch):
     monkeypatch.delenv("APP_ID", raising=False)
     record = {**request(), "comment_id": 123}
     error = subprocess.CalledProcessError(1, "gh")
@@ -362,7 +419,7 @@ def test_recovery_skipped_without_app_id(api, monkeypatch):
     ) as gh, patch("review_check.time.sleep"):
         update(record, "queued", "Review is queued.")
     assert "check_id" not in record
-    assert [call.args[0][3] for call in gh.call_args_list] == ["POST"] * 3
+    assert [call.args[0][3] for call in gh.call_args_list] == ["POST"]
 
 
 def test_failed_record_save_completes_new_check(api):

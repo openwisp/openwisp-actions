@@ -502,22 +502,23 @@ standardization (#39)
 Review checks
 +++++++++++++
 
-Each requested review creates an ``AI review``, ``AI security-review``, or
-``AI final-review`` check on the reviewed commit. While waiting for CI,
-the check is queued and links to the CI run; no runner stays occupied. The
-check is in progress during review. Published approvals produce a green
-check and change requests produce a red check, with a link to the review.
-Comment-only, cancelled, skipped, and incomplete reviews finish with a
-neutral check, which does not mean approval. The review verdict, not the
-CI result, determines the final check. GitHub accepts a neutral result as
-passing a required status check, so repositories that must block merging
-until the AI approves need to enforce that separately.
+Each review stage shows its own check on the pull request: ``AI review``,
+``AI security-review`` or ``AI final-review``. You can follow a review
+from the checks list without reading the comments. Click **Details** to
+open the CI run or the published review.
 
-The Companion app needs the ``Checks: Read and write`` repository
-permission; caller jobs need no extra permissions. Checks are written on
-the PR head SHA, including for fork PRs, with an app token limited to
-``checks: write``. That token is used only by the trusted coordinator and
-progress jobs, outside the review sandbox.
+- **Queued**: the review is waiting for CI to finish.
+- **In progress**: the review is running.
+- **Green**: the review approved the pull request.
+- **Red**: the review requested changes.
+- **Neutral**: the review did not approve, for example a comment-only
+  ``/review`` or a review that did not complete. Request it again if
+  needed.
+
+A neutral check passes a required status check. Do not rely on a required
+``AI final-review`` check alone to block merging until the AI approves.
+
+The Companion app needs the ``Checks: Read and write`` permission.
 
 Review flow
 +++++++++++

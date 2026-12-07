@@ -44,7 +44,7 @@ jobs:
       effort: ${{ steps.coordinate.outputs.effort }}
       comment_id: ${{ steps.coordinate.outputs.comment_id }}
       record_id: ${{ steps.coordinate.outputs.record_id }}
-      check_id: ${{ steps.coordinate.outputs.check_id }}
+      check_run_id: ${{ steps.coordinate.outputs.check_run_id }}
       ci_run_id: ${{ steps.coordinate.outputs.run_id }}
       ci_attempt: ${{ steps.coordinate.outputs.attempt }}
       ci_standard_status: ${{ steps.ci-standardization.outputs.status }}
@@ -221,10 +221,10 @@ jobs:
         env:
           CHECKS_TOKEN: ${{ steps.checks-token.outputs.token }}
           REPOSITORY: ${{ github.repository }}
-          CHECK_ID: ${{ needs.gate.outputs.check_id }}
+          CHECK_RUN_ID: ${{ needs.gate.outputs.check_run_id }}
           CHECK_STATUS: in_progress
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: python3 openwisp-actions/.github/actions/bot-ai-review/reusable/review_check.py
+        run: python3 openwisp-actions/.github/actions/bot-ai-review/reusable/report_review_status.py
 
       - name: Generate write app token
         id: app-token
@@ -688,7 +688,7 @@ jobs:
   finish-review-check:
     name: Complete review check
     needs: [gate, acknowledge, review, publish]
-    if: always() && needs.gate.outputs.check_id != '' && needs.gate.outputs.record_id == ''
+    if: always() && needs.gate.outputs.check_run_id != '' && needs.gate.outputs.record_id == ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
@@ -708,12 +708,12 @@ jobs:
         env:
           CHECKS_TOKEN: ${{ steps.checks-token.outputs.token }}
           REPOSITORY: ${{ github.repository }}
-          CHECK_ID: ${{ needs.gate.outputs.check_id }}
+          CHECK_RUN_ID: ${{ needs.gate.outputs.check_run_id }}
           CHECK_STATUS: completed
           REVIEW_EVENT: ${{ needs.publish.outputs.review_event }}
           REVIEW_URL: ${{ needs.publish.outputs.review_url }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: python3 openwisp-actions/.github/actions/bot-ai-review/reusable/review_check.py
+        run: python3 openwisp-actions/.github/actions/bot-ai-review/reusable/report_review_status.py
 
   ci-completion:
     name: Resume CI-aware reviews

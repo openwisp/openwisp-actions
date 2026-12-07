@@ -4,7 +4,7 @@ import json
 import os
 
 from ci_requests import GitHub, coordinate
-from review_check import update as update_check
+from report_review_status import update as update_check_run
 
 
 def prepare(
@@ -60,7 +60,7 @@ def main():
         int(os.environ["GITHUB_RUN_ID"]),
     )
     if result.get("stage") and not result.get("record_id"):
-        update_check(result, "queued", "Review is queued.")
+        update_check_run(result, "queued", "Review is queued.")
     # Output names are fixed and values may not introduce additional workflow
     # outputs, including when a repository variable contains a newline.
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
@@ -75,7 +75,7 @@ def main():
             "record_id",
             "run_id",
             "attempt",
-            "check_id",
+            "check_run_id",
         ):
             value = str(result.get(key, ""))
             if "\n" in value or "\r" in value:

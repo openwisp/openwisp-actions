@@ -20,9 +20,9 @@ from ci_requests import (  # noqa: E402
     finish,
     parse_record,
     record_body,
-    update_record,
+    save_request_comment,
 )
-from review_check import update  # noqa: E402
+from report_review_status import update  # noqa: E402
 
 
 @pytest.fixture
@@ -52,7 +52,9 @@ def test_waiting_then_failed_ci_reuses_check_and_can_approve(api):
         "status": "in_progress",
         "html_url": "https://github.com/openwisp/repo/actions/runs/7",
     }
-    with patch("review_check.subprocess.check_output", return_value='{"id": 55}') as gh:
+    with patch(
+        "report_review_status.subprocess.check_output", return_value='{"id": 55}'
+    ) as gh:
         assert check_ci(api, 9, record, {})[0] == "waiting"
         payload = json.loads(gh.call_args.kwargs["input"])
         assert payload["status"] == "queued"
@@ -66,7 +68,7 @@ def test_waiting_then_failed_ci_reuses_check_and_can_approve(api):
             "body": api.update.call_args.args[1],
         }
         record = parse_record(comment, 42)
-        assert record["check_id"] == 55
+        assert record["check_run_id"] == 55
         api.run_attempt.return_value = {
             **api.ci_run.return_value,
             "status": "completed",
@@ -111,10 +113,12 @@ def test_ready_request_returns_check_without_rereading_record(api):
         "html_url": "https://github.com/openwisp/repo/actions/runs/7",
     }
     new = {key: request()[key] for key in ("stage", "head_sha", "base_ref")}
-    with patch("review_check.subprocess.check_output", return_value='{"id": 55}'):
+    with patch(
+        "report_review_status.subprocess.check_output", return_value='{"id": 55}'
+    ):
         result = coordinate(api, 42, "openwisp/repo", 17, new, None)
     assert result["record_id"] == 9
-    assert result["check_id"] == 55
+    assert result["check_run_id"] == 55
     api.comment.assert_not_called()
 
 
@@ -143,10 +147,12 @@ def test_resumed_request_returns_its_new_check(api):
         "body": "/ai-review-resume 9",
         "performed_via_github_app": {"id": 42},
     }
-    with patch("review_check.subprocess.check_output", return_value='{"id": 55}'):
+    with patch(
+        "report_review_status.subprocess.check_output", return_value='{"id": 55}'
+    ):
         result = coordinate(api, 42, "openwisp/repo", 17, None, dispatch)
     assert result["record_id"] == 9
-    assert result["check_id"] == 55
+    assert result["check_run_id"] == 55
 
 
 @pytest.mark.parametrize(
@@ -164,7 +170,9 @@ def test_resumed_request_returns_its_new_check(api):
 )
 def test_unusable_ci_finishes_without_approval(api, run):
     api.ci_run.return_value = run
-    with patch("review_check.subprocess.check_output", return_value='{"id": 55}') as gh:
+    with patch(
+        "report_review_status.subprocess.check_output", return_value='{"id": 55}'
+    ) as gh:
         assert check_ci(api, 9, request(), {})[0] == "stopped"
         assert json.loads(gh.call_args.kwargs["input"])["conclusion"] == "neutral"
 
@@ -191,14 +199,14 @@ def test_script_reports_published_verdict(tmp_path, event, conclusion):
     gh.chmod(0o755)
     payload_path = tmp_path / "payload.json"
     result = subprocess.run(
-        [sys.executable, str(SCRIPTS / "review_check.py")],
+        [sys.executable, str(SCRIPTS / "report_review_status.py")],
         env={
             **os.environ,
             "PATH": f"{tmp_path}:{os.environ['PATH']}",
             "CHECKS_TOKEN": "checks-token",
             "GH_TOKEN": "companion-token",
             "REPOSITORY": "openwisp/repo",
-            "CHECK_ID": "55",
+            "CHECK_RUN_ID": "55",
             "CHECK_STATUS": "completed",
             "REVIEW_EVENT": event,
             "RUN_URL": "https://github.com/run/1",
@@ -217,7 +225,7 @@ def test_script_reports_published_verdict(tmp_path, event, conclusion):
 
 @pytest.mark.parametrize("event,conclusion", [("", "neutral"), ("approve", "success")])
 def test_closed_pr_preserves_only_an_already_published_verdict(api, event, conclusion):
-    record = {**request(), "state": "reviewing", "check_id": 55}
+    record = {**request(), "state": "reviewing", "check_run_id": 55}
     api.comment.return_value = {
         "id": 9,
         "performed_via_github_app": {"id": 42},
@@ -228,7 +236,9 @@ def test_closed_pr_preserves_only_an_already_published_verdict(api, event, concl
         "head": {"sha": "a" * 40},
         "base": {"ref": "master"},
     }
-    with patch("review_check.subprocess.check_output", return_value='{"id": 55}') as gh:
+    with patch(
+        "report_review_status.subprocess.check_output", return_value='{"id": 55}'
+    ) as gh:
         finish(
             api,
             42,
@@ -275,7 +285,7 @@ def test_finish_persists_request_when_check_update_fails(api, capsys):
         "id": 9,
         "performed_via_github_app": {"id": 42},
         "body": record_body(
-            {**request(), "state": "reviewing", "check_id": 55}, "Running"
+            {**request(), "state": "reviewing", "check_run_id": 55}, "Running"
         ),
     }
     api.pull.return_value = {
@@ -284,9 +294,9 @@ def test_finish_persists_request_when_check_update_fails(api, capsys):
         "base": {"ref": "master"},
     }
     error = subprocess.CalledProcessError(1, "gh")
-    with patch("review_check.subprocess.check_output", side_effect=error), patch(
-        "review_check.time.sleep"
-    ):
+    with patch(
+        "report_review_status.subprocess.check_output", side_effect=error
+    ), patch("report_review_status.time.sleep"):
         finish(
             api,
             42,
@@ -300,13 +310,13 @@ def test_finish_persists_request_when_check_update_fails(api, capsys):
     comment = {**api.comment.return_value, "body": api.update.call_args.args[1]}
     record = parse_record(comment, 42)
     assert record["state"] == "done"
-    assert record["check_id"] == 55
+    assert record["check_run_id"] == 55
 
 
 def test_script_skips_missing_check(tmp_path):
     result = subprocess.run(
-        [sys.executable, str(SCRIPTS / "review_check.py")],
-        env={**os.environ, "PATH": str(tmp_path), "CHECK_ID": ""},
+        [sys.executable, str(SCRIPTS / "report_review_status.py")],
+        env={**os.environ, "PATH": str(tmp_path), "CHECK_RUN_ID": ""},
         capture_output=True,
         text=True,
     )
@@ -319,7 +329,7 @@ def test_finish_retries_transient_check_failure(api):
         "id": 9,
         "performed_via_github_app": {"id": 42},
         "body": record_body(
-            {**request(), "state": "reviewing", "check_id": 55}, "Running"
+            {**request(), "state": "reviewing", "check_run_id": 55}, "Running"
         ),
     }
     api.pull.return_value = {
@@ -329,9 +339,9 @@ def test_finish_retries_transient_check_failure(api):
     }
     error = subprocess.CalledProcessError(1, "gh")
     with patch(
-        "review_check.subprocess.check_output",
+        "report_review_status.subprocess.check_output",
         side_effect=[error, '{"id": 55}'],
-    ) as gh, patch("review_check.time.sleep"):
+    ) as gh, patch("report_review_status.time.sleep"):
         finish(
             api,
             42,
@@ -358,10 +368,10 @@ def test_lost_create_response_reuses_created_check(api, monkeypatch):
         }
     )
     with patch(
-        "review_check.subprocess.check_output", side_effect=[error, listed]
-    ) as gh, patch("review_check.time.sleep"):
+        "report_review_status.subprocess.check_output", side_effect=[error, listed]
+    ) as gh, patch("report_review_status.time.sleep"):
         update(record, "queued", "Review is queued.")
-    assert record["check_id"] == 55
+    assert record["check_run_id"] == 55
     methods = [call.args[0][3] for call in gh.call_args_list]
     assert methods == ["POST", "GET"]
     assert json.loads(gh.call_args_list[0].kwargs["input"])["external_id"] == "123"
@@ -380,9 +390,9 @@ def test_recovery_keeps_app_identity(api, monkeypatch):
             raise subprocess.CalledProcessError(1, "gh")
         return json.dumps({"check_runs": runs[1:] if "app_id=42" in argv else runs})
 
-    with patch("review_check.subprocess.check_output", side_effect=reply):
+    with patch("report_review_status.subprocess.check_output", side_effect=reply):
         update(record, "queued", "Review is queued.")
-    assert record["check_id"] == 55
+    assert record["check_run_id"] == 55
 
 
 def test_failed_lookup_does_not_repeat_ambiguous_create(api, monkeypatch):
@@ -390,11 +400,11 @@ def test_failed_lookup_does_not_repeat_ambiguous_create(api, monkeypatch):
     record = {**request(), "comment_id": 123}
     error = subprocess.CalledProcessError(1, "gh")
     with patch(
-        "review_check.subprocess.check_output",
+        "report_review_status.subprocess.check_output",
         side_effect=[error, error, '{"id": 56}'],
-    ) as gh, patch("review_check.time.sleep"):
+    ) as gh, patch("report_review_status.time.sleep"):
         update(record, "queued", "Review is queued.")
-    assert "check_id" not in record
+    assert "check_run_id" not in record
     assert [call.args[0][3] for call in gh.call_args_list] == ["POST", "GET"]
 
 
@@ -411,26 +421,27 @@ def test_registration_does_not_repeat_ambiguous_create(api, monkeypatch):
     record = {**request(), "comment_id": 123}
     error = subprocess.CalledProcessError(1, "gh")
     with patch(
-        "review_check.subprocess.check_output",
+        "report_review_status.subprocess.check_output",
         side_effect=[error] * 3,
-    ) as gh, patch("review_check.time.sleep"):
+    ) as gh, patch("report_review_status.time.sleep"):
         ci_requests.register(api, 42, 17, record, {})
     assert [call.args[0][3] for call in gh.call_args_list] == ["POST", "GET", "GET"]
-    assert record["check_unconfirmed"] is True
+    assert record["check_run_unconfirmed"] is True
 
 
 def test_unconfirmed_check_is_recovered_before_next_update(api, monkeypatch):
     monkeypatch.setenv("APP_ID", "42")
-    record = {**request(), "comment_id": 123, "check_unconfirmed": True}
+    record = {**request(), "comment_id": 123, "check_run_unconfirmed": True}
     listed = json.dumps(
         {"check_runs": [{"id": 55, "app": {"id": 42}, "external_id": "123"}]}
     )
     with patch(
-        "review_check.subprocess.check_output", side_effect=[listed, '{"id": 55}']
+        "report_review_status.subprocess.check_output",
+        side_effect=[listed, '{"id": 55}'],
     ) as gh:
         update(record, "in_progress", "Review is running.")
-    assert record["check_id"] == 55
-    assert "check_unconfirmed" not in record
+    assert record["check_run_id"] == 55
+    assert "check_run_unconfirmed" not in record
     assert [call.args[0][3] for call in gh.call_args_list] == ["GET", "PATCH"]
     assert gh.call_args.args[0][4].endswith("/check-runs/55")
 
@@ -440,11 +451,11 @@ def test_confirmed_absence_retries_create(api, monkeypatch):
     record = {**request(), "comment_id": 123}
     error = subprocess.CalledProcessError(1, "gh")
     with patch(
-        "review_check.subprocess.check_output",
+        "report_review_status.subprocess.check_output",
         side_effect=[error, '{"check_runs": []}', '{"id": 56}'],
-    ) as gh, patch("review_check.time.sleep"):
+    ) as gh, patch("report_review_status.time.sleep"):
         update(record, "queued", "Review is queued.")
-    assert record["check_id"] == 56
+    assert record["check_run_id"] == 56
     assert [call.args[0][3] for call in gh.call_args_list] == ["POST", "GET", "POST"]
 
 
@@ -453,19 +464,47 @@ def test_recovery_needs_app_id(api, monkeypatch):
     record = {**request(), "comment_id": 123}
     error = subprocess.CalledProcessError(1, "gh")
     with patch(
-        "review_check.subprocess.check_output", side_effect=[error] * 3
-    ) as gh, patch("review_check.time.sleep"):
+        "report_review_status.subprocess.check_output", side_effect=[error] * 3
+    ) as gh, patch("report_review_status.time.sleep"):
         update(record, "queued", "Review is queued.")
-    assert "check_id" not in record
+    assert "check_run_id" not in record
     assert [call.args[0][3] for call in gh.call_args_list] == ["POST"]
 
 
 def test_failed_record_save_completes_new_check(api):
     api.update.side_effect = RuntimeError("comment update failed")
     record = {**request(), "comment_id": 123}
-    with patch("review_check.subprocess.check_output", return_value='{"id": 55}') as gh:
+    with patch(
+        "report_review_status.subprocess.check_output", return_value='{"id": 55}'
+    ) as gh:
         with pytest.raises(RuntimeError):
-            update_record(api, 9, record, "Checking primary CI.")
+            save_request_comment(api, 9, record, "Checking primary CI.")
     assert [call.args[0][3] for call in gh.call_args_list] == ["POST", "PATCH"]
     assert gh.call_args.args[0][4].endswith("/check-runs/55")
     assert json.loads(gh.call_args.kwargs["input"])["conclusion"] == "neutral"
+
+
+def test_check_titles_omit_links_and_commit(api):
+    record = request()
+    run = {
+        "id": 7,
+        "run_attempt": 1,
+        "status": "in_progress",
+        "html_url": "https://github.com/openwisp/repo/actions/runs/7",
+    }
+    api.ci_run.return_value = run
+    with patch(
+        "report_review_status.subprocess.check_output", return_value='{"id": 55}'
+    ) as gh:
+        check_ci(api, 9, record, {})
+        output = json.loads(gh.call_args.kwargs["input"])["output"]
+        assert output["title"] == "Waiting for CI to complete."
+        assert "[CI to complete](https://github.com/" in output["summary"]
+        api.run_attempt.return_value = {
+            **run,
+            "status": "completed",
+            "conclusion": "success",
+        }
+        check_ci(api, 9, record, {})
+        output = json.loads(gh.call_args.kwargs["input"])["output"]
+        assert output["title"] == "Review is running."

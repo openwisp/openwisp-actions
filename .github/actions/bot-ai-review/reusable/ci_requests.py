@@ -9,7 +9,7 @@ import subprocess
 from urllib.parse import urlencode
 
 from ci_results import AmbiguousCIError, classify, gh, select_run
-from review_check import update as update_check
+from report_review_status import update as update_check_run
 
 # Do not pass the signing key to gh or other child processes.
 STATE_KEY = os.environ.pop("CI_STATE_KEY", "").encode()
@@ -24,11 +24,11 @@ def record_body(request, message):
     return f"{message}\n\n<!-- ai-review-request {payload} {signature} -->"
 
 
-def update_record(api, comment_id, request, message):
-    """Persist the check ID in the signed request so a later workflow can update it."""
-    new_check = False
+def save_request_comment(api, comment_id, request, message, title=""):
+    """Persist the check run ID in the signed request comment so a later workflow can update it."""
+    created_check_run = False
     if os.environ.get("CHECKS_TOKEN"):
-        new_check = not request.get("check_id")
+        created_check_run = not request.get("check_run_id")
         status = "completed" if request["state"] == "done" else "queued"
         url = request.get("review_url", "")
         if not url and request.get("run_id"):
@@ -37,15 +37,24 @@ def update_record(api, comment_id, request, message):
             )
         if request["state"] == "reviewing":
             status = "in_progress"
-        update_check(request, status, message, url, request.get("review_event", ""))
-        new_check = (
-            new_check and bool(request.get("check_id")) and status != "completed"
+        update_check_run(
+            request,
+            status,
+            message,
+            url,
+            request.get("review_event", ""),
+            title,
+        )
+        created_check_run = (
+            created_check_run
+            and bool(request.get("check_run_id"))
+            and status != "completed"
         )
     try:
         api.update(comment_id, record_body(request, message))
     except Exception:
-        if new_check:
-            update_check(
+        if created_check_run:
+            update_check_run(
                 request,
                 "completed",
                 "Could not save the review request. Request another review.",
@@ -118,7 +127,7 @@ def register(api, app_id, pr_number, request, pr):
         review_run_id = old.get("review_run_id")
         if old.get("base_ref") != request.get("base_ref"):
             old["state"] = "done"
-            update_record(
+            save_request_comment(
                 api,
                 existing["id"],
                 old,
@@ -139,7 +148,7 @@ def register(api, app_id, pr_number, request, pr):
             if api.workflow_run(review_run_id)["status"] != "completed":
                 return "duplicate", None, None
             old["state"] = "done"
-            update_record(
+            save_request_comment(
                 api,
                 existing["id"],
                 old,
@@ -150,7 +159,7 @@ def register(api, app_id, pr_number, request, pr):
     # A completion during registration is caught by the subsequent CI check.
     comment_id = api.create(pr_number, "Checking primary CI.")
     request["record_id"] = comment_id
-    update_record(api, comment_id, request, "Checking primary CI.")
+    save_request_comment(api, comment_id, request, "Checking primary CI.")
     return check_ci(api, comment_id, request, pr)
 
 
@@ -162,7 +171,7 @@ def resume(api, comment, app_id, pr, review_run_id=None, request=None):
     request["review_run_id"] = review_run_id
     if not is_current(pr, request):
         request["state"] = "done"
-        update_record(
+        save_request_comment(
             api,
             comment["id"],
             request,
@@ -204,7 +213,7 @@ def coordinate(
         "record_id": record_id,
         "run_id": run["id"],
         "attempt": run["run_attempt"],
-        "check_id": request.get("check_id", ""),
+        "check_run_id": request.get("check_run_id", ""),
     }
 
 
@@ -278,7 +287,7 @@ def finish(
         update = f"review did not complete ([run]({run_url})). Request another review."
     waiting = request.get("waiting_message")
     message = f"{waiting}\n\nUpdate: {update}" if waiting else f"Update: {update}"
-    update_record(api, comment_id, request, message)
+    save_request_comment(api, comment_id, request, message)
 
 
 def is_current(pr, request):
@@ -329,7 +338,7 @@ def check_ci(api, comment_id, request, pr):
             run = api.ci_run(pr)
     except AmbiguousCIError as error:
         request["state"] = "done"
-        update_record(
+        save_request_comment(
             api,
             comment_id,
             request,
@@ -338,7 +347,7 @@ def check_ci(api, comment_id, request, pr):
         raise
     except Exception:
         request["state"] = "done"
-        update_record(
+        save_request_comment(
             api,
             comment_id,
             request,
@@ -347,7 +356,7 @@ def check_ci(api, comment_id, request, pr):
         raise
     if run is None:
         request["state"] = "done"
-        update_record(
+        save_request_comment(
             api,
             comment_id,
             request,
@@ -362,19 +371,22 @@ def check_ci(api, comment_id, request, pr):
     ]
     request["run_id"] = run["id"]
     request["attempt"] = run["run_attempt"]
+    title = ""
     if state == "waiting":
+        title = "Waiting for CI to complete."
         message = (
             f"Waiting for [CI to complete]({run['html_url']}) "
             f"before reviewing {request['head_sha'][:7]}."
         )
         request["waiting_message"] = message
     elif state == "ready":
+        title = "Review is running."
         waiting = request.get("waiting_message")
         update = "Update: review is running."
         message = f"{waiting}\n\n{update}" if waiting else update
     else:
         message = f"CI did not finish successfully or fail: {run['html_url']}. Request a new review."
-    update_record(api, comment_id, request, message)
+    save_request_comment(api, comment_id, request, message, title)
     return state, comment_id, run
 
 

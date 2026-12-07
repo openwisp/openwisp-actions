@@ -106,6 +106,7 @@ if ! post_review >"$RESPONSE" 2>"$ERROR"; then
     fi
     jq -n '[]' >"$COMMENTS"
     post_review >"$RESPONSE"
+    # Report the change request now, so the check turns red even if posting a later part fails.
     if [ "$EVENT" = request-changes ] && [ -n "${GITHUB_OUTPUT:-}" ]; then
       printf 'review_event=%s\n' "$EVENT" >> "$GITHUB_OUTPUT"
       EVENT_REPORTED=true

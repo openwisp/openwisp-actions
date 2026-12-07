@@ -11,7 +11,7 @@ RETRY_DELAY = 5
 ERRORS = (subprocess.CalledProcessError, ValueError, KeyError)
 
 
-def created_check(request, env):
+def find_check_run(request, env):
     """Find a check whose creation succeeded although its response was lost.
 
     Return None only when no such check exists; raise when that is unknown.
@@ -50,19 +50,19 @@ def warn(error):
     print(f"::warning::Could not update the review check: {error}", file=sys.stderr)
 
 
-def update(request, status, summary, url="", event=""):
+def update(request, status, summary, url="", event="", title=""):
     # The model never receives this token.
     env = {**os.environ, "GH_TOKEN": os.environ["CHECKS_TOKEN"]}
-    if request.get("check_unconfirmed") and not request.get("check_id"):
+    if request.get("check_run_unconfirmed") and not request.get("check_run_id"):
         try:
-            found = created_check(request, env)
+            found = find_check_run(request, env)
         except ERRORS as error:
             warn(error)
             return
-        del request["check_unconfirmed"]
+        del request["check_run_unconfirmed"]
         if found:
-            request["check_id"] = found
-    title = summary.splitlines()[0]
+            request["check_run_id"] = found
+    title = title or summary.splitlines()[0]
     if status == "completed":
         title = {
             "approve": "Review approved.",
@@ -81,9 +81,9 @@ def update(request, status, summary, url="", event=""):
             "request-changes": "failure",
         }.get(event, "neutral")
     endpoint = f"repos/{os.environ['REPOSITORY']}/check-runs"
-    check_id = request.get("check_id")
-    if check_id:
-        endpoint += f"/{int(check_id)}"
+    check_run_id = request.get("check_run_id")
+    if check_run_id:
+        endpoint += f"/{int(check_run_id)}"
     else:
         payload.update(name=f"AI {request['stage']}", head_sha=request["head_sha"])
         if request.get("comment_id"):
@@ -96,7 +96,7 @@ def update(request, status, summary, url="", event=""):
                     "gh",
                     "api",
                     "--method",
-                    "PATCH" if check_id else "POST",
+                    "PATCH" if check_run_id else "POST",
                     endpoint,
                     "--input",
                     "-",
@@ -105,19 +105,19 @@ def update(request, status, summary, url="", event=""):
                 text=True,
                 env=env,
             )
-            request["check_id"] = json.loads(result)["id"]
+            request["check_run_id"] = json.loads(result)["id"]
             return
         except ERRORS as error:
             failure = error
             if payload.get("external_id"):
                 try:
-                    found = created_check(request, env)
+                    found = find_check_run(request, env)
                 except ERRORS as lookup_error:
                     failure = lookup_error
-                    request["check_unconfirmed"] = True
+                    request["check_run_unconfirmed"] = True
                     break
                 if found:
-                    request["check_id"] = found
+                    request["check_run_id"] = found
                     return
             if attempt + 1 < ATTEMPTS:
                 time.sleep(RETRY_DELAY)
@@ -126,9 +126,9 @@ def update(request, status, summary, url="", event=""):
 
 def main():
     # No check exists when creating it failed earlier.
-    if not os.environ.get("CHECK_ID"):
+    if not os.environ.get("CHECK_RUN_ID"):
         return
-    request = {"check_id": os.environ["CHECK_ID"]}
+    request = {"check_run_id": os.environ["CHECK_RUN_ID"]}
     status = os.environ["CHECK_STATUS"]
     event = os.environ.get("REVIEW_EVENT", "")
     url = os.environ.get("REVIEW_URL") or os.environ["RUN_URL"]

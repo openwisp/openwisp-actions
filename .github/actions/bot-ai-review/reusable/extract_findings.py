@@ -36,6 +36,7 @@ VERDICTS = {
     },
 }
 DIRECTION_VERDICTS = {"May be wrong direction"}
+POSITIVE_VERDICTS = ("Looks good", "No issues found", "Ready to merge")
 INJECTION = "Prompt injection detected"
 SEVERITIES = ("P1", "P2", "P3")
 MAX_COMMENTS = 20
@@ -53,21 +54,34 @@ FALLBACK = {
 }
 
 
-def decode(text):
+def find_json(text):
     decoder = json.JSONDecoder(strict=False)
-    for start in reversed([m.start() for m in re.finditer(r"\{", text)]):
-        candidate = text[start:]
+    review = None
+    seen_review = False
+    start = text.find("{")
+    while start != -1:
         try:
-            data, _ = decoder.raw_decode(candidate)
+            data, end = decoder.raw_decode(text, start)
         except json.JSONDecodeError:
-            # Repair this candidate before considering an earlier complete draft.
+            # Repair only this object's split summary, leaving later drafts untouched.
+            candidate = SPLIT_SUMMARY.sub(join_summary, text[start:], count=1)
             try:
-                data, _ = decoder.raw_decode(SPLIT_SUMMARY.sub(join_summary, candidate))
+                data, end = decoder.raw_decode(candidate)
             except json.JSONDecodeError:
+                # An unreadable object could contain findings. Discard the draft.
+                review = None
+                seen_review = True
+                start = text.find("{", start + 1)
                 continue
-        if isinstance(data, dict) and "verdict" in data:
-            return data
-    return None
+            text = candidate
+        if "verdict" in data:
+            # A positive verdict must not discard findings from an earlier draft.
+            review = (
+                None if seen_review and data["verdict"] in POSITIVE_VERDICTS else data
+            )
+            seen_review = True
+        start = text.find("{", end)
+    return review
 
 
 def join_summary(match):
@@ -77,10 +91,6 @@ def join_summary(match):
         # The answer stays invalid, so the fallback review is published.
         return match.group(0)
     return match.group(1) + json.dumps("\n".join(bullets))
-
-
-def find_json(text):
-    return decode(text)
 
 
 def parse_finding(comment):
@@ -208,7 +218,7 @@ def validate(data, lines, verdicts):
     if not isinstance(summary, str) or not summary.strip():
         return None
     # A conflicting serious finding makes a positive verdict unsafe, even if malformed.
-    if verdict in ("Looks good", "No issues found", "Ready to merge") and any(
+    if verdict in POSITIVE_VERDICTS and any(
         isinstance(finding, dict) and finding.get("severity") in ("P1", "P2")
         for finding in comments
     ):

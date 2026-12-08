@@ -128,7 +128,7 @@ def update(request, status, summary, url="", event="", title=""):
 
 
 def main():
-    # No check exists when creating it failed earlier.
+    # No check is known when creating or finding it failed earlier.
     if not os.environ.get("CHECK_RUN_ID"):
         return
     request = {"check_run_id": os.environ["CHECK_RUN_ID"]}

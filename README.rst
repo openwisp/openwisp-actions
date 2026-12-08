@@ -502,23 +502,26 @@ standardization (#39)
 Review checks
 +++++++++++++
 
-Each review stage shows its own check on the pull request: ``AI review``,
-``AI security-review`` or ``AI final-review``. You can follow a review
-from the checks list without reading the comments. Click **Details** to
-open the CI run or the published review.
+Each review request adds a check to the pull request's checks list, next
+to CI, so you can see how the review is going without reading the
+comments. Each stage has its own check: ``AI review``, ``AI
+security-review`` and ``AI final-review``. Click **Details** to open the
+workflow run, or the published review once it is done.
 
 - **Queued**: the review is waiting for CI to finish.
 - **In progress**: the review is running.
 - **Green**: the review approved the pull request.
 - **Red**: the review requested changes.
-- **Neutral**: the review did not approve, for example a comment-only
-  ``/review`` or a review that did not complete. Request it again if
-  needed.
+- **Neutral**: the review did not approve. For example, ``/review`` only
+  comments, even when it finds no problems, and a review that did not
+  complete is also neutral. Request another review if needed.
 
-A neutral check passes a required status check. Do not rely on a required
-``AI final-review`` check alone to block merging until the AI approves.
+GitHub counts a neutral check as passed. So a required ``AI final-review``
+check does not stop a pull request from being merged before the AI
+approves it.
 
-The Companion app needs the ``Checks: Read and write`` permission.
+The Companion app needs the ``Checks: Read and write`` permission to
+create these checks.
 
 Review flow
 +++++++++++

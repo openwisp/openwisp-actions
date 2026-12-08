@@ -9,6 +9,14 @@ if [ -z "$MODEL" ]; then
 fi
 EVENTS="$RUNNER_TEMP/events.jsonl"
 OUTPUT="$RUNNER_TEMP/output.txt"
+# TEST ONLY (openwisp-actions#51): use a saved model reply instead of running the model.
+FIXTURES="$PR_DIR/fixtures/review-verdict"
+if [ -f "$FIXTURES/ACTIVE" ]; then
+  cp "$FIXTURES/$(tr -d '[:space:]' <"$FIXTURES/ACTIVE")" "$OUTPUT"
+  python3 "$DIR/extract_findings.py" "$OUTPUT" "$DATA_DIR/pr.diff" "$STAGE" \
+    >"$RUNNER_TEMP/findings.json"
+  exit 0
+fi
 export OPENCODE_CONFIG="$DIR/../opencode.json"
 if [ "${ALLOW_ENV_FILES:-false}" = true ]; then
   # The workflow allowlists repositories that commit non-secret .env defaults;

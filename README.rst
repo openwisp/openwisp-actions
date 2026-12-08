@@ -461,10 +461,8 @@ If GitHub rejects an inline finding because its diff entry is too large,
 the review includes all inline findings in its summary instead. Long
 fallbacks continue in additional review comments.
 
-If the model returns several review objects, the bot uses the last one. A
-positive verdict requires a single review object so it cannot hide earlier
-findings. If the last object is unreadable or a positive verdict follows
-another review, the bot reports ``Review not completed``.
+If the bot cannot tell which verdict the model meant, it reports ``Review
+not completed`` instead of approving. Request another review.
 
 To verify its findings, the model can search the web, fetch pages, edit a
 temporary copy of the pull request and run allowed commands, such as

@@ -55,6 +55,9 @@ FALLBACK = {
 
 
 def find_json(text):
+    # Earlier review objects can be drafts, so use the last one. A positive
+    # verdict counts only as the sole review object, so it cannot hide findings
+    # from an earlier draft. Callers report "Review not completed" for None.
     decoder = json.JSONDecoder(strict=False)
     review = None
     seen_review = False

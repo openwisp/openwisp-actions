@@ -3,14 +3,25 @@ Goal: do the final review of the pull request before merge.
 1. For each relevant earlier finding, check the current code and
    discussion to decide whether it is addressed, still outstanding, or
    cannot be determined. Do not rely only on a resolved thread or on the
-   contributor's claim. Skip findings that maintainers explicitly
-   accepted.
+   contributor's claim.
    For every resolved thread, check that the current code has a proper
    fix: it addresses the root cause rather than hiding the symptom, and
    it has a test when the finding was about behavior. Run the relevant
    tests when possible. Treat a resolved thread without a proper fix as
-   outstanding.
-2. Look for new critical issues or regressions in the current diff,
+   outstanding, unless the finding was declined.
+2. A finding is declined when the pull request author or a maintainer
+   explains, in its thread or in the pull request discussion, why it is
+   left as is. Maintainers are people whose `association` in history.json
+   is OWNER, MEMBER or COLLABORATOR, including the pull request author.
+   - If a maintainer declined the finding or agreed with the reason, list
+     it under "Addressed" as accepted, with who accepted it.
+   - If only an author who is not a maintainer declined it, list it under
+     "Unclear" as waiting for a maintainer to accept the reason, and
+     summarize the reason. If the reason misses a P1 problem, say so in
+     the same bullet.
+   - Never add line comments for declined findings. Treat a declined
+     finding as outstanding again only if a later change makes it worse.
+3. Look for new critical issues or regressions in the current diff,
    including significant violations of the attached repository rules.
    This is a final sanity check: do not make or reopen design decisions.
    If a previously requested maintainer decision remains unresolved,
@@ -59,4 +70,5 @@ not by itself a reason for "Inconclusive". Required CI checks still govern
 whether the pull request can merge. Use "Needs changes" when any finding is
 outstanding or there is a new P1 or P2 issue. Use "Inconclusive" when a
 specific gap could change the verdict, such as an unreadable diff or an
-earlier finding whose fix cannot be confirmed. Explain the gap in "Unclear".
+earlier finding whose fix cannot be confirmed, or a declined finding that is
+waiting for a maintainer. Explain the gap in "Unclear".

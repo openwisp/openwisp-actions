@@ -21,11 +21,14 @@ def user(login):
     return {"login": login}
 
 
-def review_comment(id, root=None, login="reviewer", body="Finding"):
+def review_comment(
+    id, root=None, login="reviewer", body="Finding", association="MEMBER"
+):
     return {
         "id": id,
         "in_reply_to_id": root,
         "user": user(login),
+        "author_association": association,
         "path": "app.py",
         "line": 1,
         "body": body,
@@ -126,13 +129,14 @@ class TestHistory(unittest.TestCase):
     def files(self, review_comments, threads):
         return {
             "comments.json": [
-                [{"user": user("a"), "body": "c1"}],
+                [{"user": user("a"), "author_association": "MEMBER", "body": "c1"}],
                 [{"user": None, "body": "c2"}],
             ],
             "reviews.json": [
                 [
                     {
                         "user": user("bot"),
+                        "author_association": "NONE",
                         "body": "r",
                         "state": "COMMENTED",
                         "commit_id": "abc",
@@ -160,7 +164,9 @@ class TestHistory(unittest.TestCase):
         replies = [
             review_comment(id, root=1, login="contributor") for id in range(2, 26)
         ]
-        replies[-1] = review_comment(25, root=1, login="maintainer", body="OK to keep")
+        replies[-1] = review_comment(
+            25, root=1, login="maintainer", body="OK to keep", association="OWNER"
+        )
         history = self.run_main(
             self.files(
                 [[review_comment(1), *replies]], [thread_page([thread(1, False)])]
@@ -168,16 +174,30 @@ class TestHistory(unittest.TestCase):
         )
         comments = history["threads"][0]["comments"]
         self.assertEqual(len(comments), 25)
-        self.assertEqual(comments[-1], {"author": "maintainer", "body": "OK to keep"})
+        self.assertEqual(
+            comments[-1],
+            {"author": "maintainer", "association": "OWNER", "body": "OK to keep"},
+        )
 
     def test_combines_pages_and_handles_deleted_users(self):
         history = self.run_main(self.files([], [thread_page([])]))
         self.assertEqual(
             history["comments"],
-            [{"author": "a", "body": "c1"}, {"author": None, "body": "c2"}],
+            [
+                {"author": "a", "association": "MEMBER", "body": "c1"},
+                {"author": None, "association": None, "body": "c2"},
+            ],
         )
         self.assertEqual(
             history["reviews"],
-            [{"author": "bot", "body": "r", "state": "COMMENTED", "commit": "abc"}],
+            [
+                {
+                    "author": "bot",
+                    "association": "NONE",
+                    "body": "r",
+                    "state": "COMMENTED",
+                    "commit": "abc",
+                }
+            ],
         )
         self.assertEqual(history["threads"], [])

@@ -521,7 +521,7 @@ check does not stop a pull request from being merged before the AI
 approves it.
 
 The Companion app needs the ``Checks: Read and write`` permission to
-create these checks.
+create these checks. Without it, reviews still run, just without checks.
 
 Review flow
 +++++++++++

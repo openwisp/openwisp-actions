@@ -55,6 +55,9 @@ def save_request_comment(api, comment_id, request, message, title=""):
     try:
         api.update(comment_id, record_body(request, message))
     except Exception:
+        # Complete only a check created by this call. An existing check is left
+        # as is: the comment keeps its earlier state and check ID, so the next
+        # request for this stage and commit reuses it and updates the check.
         if created_check_run:
             update_check_run(
                 request,

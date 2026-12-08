@@ -502,23 +502,34 @@ standardization (#39)
 Review checks
 +++++++++++++
 
-Each review request adds a check to the pull request's checks list, next
-to CI, so you can see how the review is going without reading the
-comments. Each stage has its own check: ``AI review``, ``AI
-security-review`` and ``AI final-review``. Click **Details** to open the
-workflow run, or the published review once it is done.
+Each review request adds a check named after its stage, ``AI review``,
+``AI security-review`` or ``AI final-review``, to the pull request's
+checks list, next to CI. It shows how the review is going without reading
+the comments. Click **Details** to open the workflow run while the review
+runs, or the published review once it is done.
 
-- **Queued**: the review is waiting for CI to finish.
-- **In progress**: the review is running.
-- **Green**: the review approved the pull request.
-- **Red**: the review requested changes.
-- **Neutral**: the review did not approve. For example, ``/review`` only
-  comments, even when it finds no problems, and a review that did not
-  complete is also neutral. Request another review if needed.
+While the review runs, the check is **queued** until CI finishes, then
+**in progress** while the model reviews the pull request. When the review
+is done, the check shows its result:
 
-GitHub counts a neutral check as passed. So a required ``AI final-review``
-check does not stop a pull request from being merged before the AI
-approves it.
+- **Green**: only ``AI final-review`` can turn green, when its verdict is
+  ``Ready to merge``. This is the only verdict that approves the pull
+  request.
+- **Red**: the review requested changes, for example ``Needs changes`` or
+  ``Issues found``. Address the findings, then request the review again.
+- **Neutral**: the review only commented. ``/review`` and
+  ``/security-review`` are neutral when they find no problems, and any
+  stage is neutral when it is inconclusive or does not complete. Read the
+  review to see what to do next.
+
+A check belongs to the commit that was reviewed. After a new push, the
+pull request shows the checks of the new commit, so request the review
+again to get a new check.
+
+The checks do not block merging by default. Maintainers can make ``AI
+final-review`` a required check in the repository settings, but GitHub
+counts a neutral check as passed, so an inconclusive or incomplete final
+review still allows merging.
 
 The Companion app needs the ``Checks: Read and write`` permission to
 create these checks. Without it, reviews still run, just without checks.

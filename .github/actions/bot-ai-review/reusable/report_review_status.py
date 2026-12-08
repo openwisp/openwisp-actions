@@ -54,6 +54,10 @@ def warn(error):
 
 
 def update(request, status, summary, url="", event="", title=""):
+    # Checks are optional: skip them when the checks token could not be
+    # generated, as gh would otherwise fall back to another token.
+    if not os.environ.get("CHECKS_TOKEN"):
+        return
     # The model never receives this token.
     env = {**os.environ, "GH_TOKEN": os.environ["CHECKS_TOKEN"]}
     if request.get("check_run_unconfirmed") and not request.get("check_run_id"):

@@ -547,3 +547,30 @@ def test_check_titles_omit_links_and_commit(api):
         check_ci(api, 9, record, {})
         output = json.loads(gh.call_args.kwargs["input"])["output"]
         assert output["title"] == "Review is running."
+
+
+def test_missing_checks_token_keeps_review_running(monkeypatch, tmp_path):
+    import coordinate_review
+
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps({"comment": {"id": 123}}))
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output"))
+    for key, value in {
+        "STAGE": "review",
+        "HEAD_SHA": "a" * 40,
+        "CI_ENABLED": "false",
+        "REPOSITORY": "openwisp/repo",
+        "PR_NUMBER": "17",
+        "APP_ID": "42",
+        "GITHUB_RUN_ID": "12",
+        "CHECKS_TOKEN": "",
+    }.items():
+        monkeypatch.setenv(key, value)
+    with patch(
+        "report_review_status.subprocess.check_output",
+        return_value='{"id": 55}',
+    ) as gh:
+        coordinate_review.main()
+    assert not gh.called
+    assert "stage=review\n" in (tmp_path / "output").read_text()

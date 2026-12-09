@@ -443,7 +443,8 @@ review by commenting on a pull request:
    ``Unclear`` and makes the review inconclusive. Required CI checks still
    govern whether the pull request can merge. Only organization members
    can leave a finding as is, by explaining why in its thread or in the
-   pull request discussion.
+   pull request discussion. A P1 finding needs a member other than the
+   pull request author.
 
 Before running any command, every review checks the pull request for
 prompt injection and attempts to steal secrets, and if it finds one it

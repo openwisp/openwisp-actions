@@ -17,8 +17,9 @@ Goal: do the final review of the pull request before merge.
      it under "Addressed" as accepted.
    - If only an author who is not a maintainer declined it, list it under
      "Unclear" as waiting for a maintainer to accept the reason, and
-     summarize the reason. If the reason misses a P1 problem, say so in
-     the same bullet.
+     summarize the reason.
+   - A P1 finding that is still present stays outstanding until a
+     maintainer other than the pull request author accepts it.
    - Never add line comments for declined findings. Treat a declined
      finding as outstanding again only if a later change makes it worse.
 3. Look for new critical issues or regressions in the current diff,

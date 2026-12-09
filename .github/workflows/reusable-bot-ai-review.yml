@@ -44,6 +44,7 @@ jobs:
       effort: ${{ steps.coordinate.outputs.effort }}
       comment_id: ${{ steps.coordinate.outputs.comment_id }}
       record_id: ${{ steps.coordinate.outputs.record_id }}
+      check_run_id: ${{ steps.coordinate.outputs.check_run_id }}
       ci_run_id: ${{ steps.coordinate.outputs.run_id }}
       ci_attempt: ${{ steps.coordinate.outputs.attempt }}
       ci_standard_status: ${{ steps.ci-standardization.outputs.status }}
@@ -115,6 +116,19 @@ jobs:
           permission-pull-requests: write
           permission-actions: read
 
+      - name: Generate checks app token
+        id: checks-token
+        continue-on-error: true
+        if: >
+          steps.command.outputs.stage != '' ||
+          (inputs.wait_for_ci && github.event.comment.user.type == 'Bot' &&
+          startsWith(github.event.comment.body, '/ai-review-resume '))
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.PRIVATE_KEY }}
+          permission-checks: write
+
       - name: Coordinate review request
         if: >
           steps.command.outputs.stage != '' ||
@@ -128,6 +142,7 @@ jobs:
           APP_ID: ${{ secrets.APP_ID }}
           CI_STATE_KEY: ${{ inputs.wait_for_ci && secrets.PRIVATE_KEY || '' }}
           CI_ENABLED: ${{ inputs.wait_for_ci }}
+          CHECKS_TOKEN: ${{ steps.checks-token.outputs.token }}
           STAGE: ${{ steps.command.outputs.stage }}
           MODEL: ${{ steps.command.outputs.model }}
           EFFORT: ${{ steps.command.outputs.effort }}
@@ -191,6 +206,26 @@ jobs:
     outputs:
       reaction_id: ${{ steps.reaction.outputs.reaction_id }}
     steps:
+      - *trusted_checkout
+
+      - name: Generate checks app token
+        id: checks-token
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.PRIVATE_KEY }}
+          permission-checks: write
+
+      - name: Mark review in progress
+        env:
+          CHECKS_TOKEN: ${{ steps.checks-token.outputs.token }}
+          REPOSITORY: ${{ github.repository }}
+          CHECK_RUN_ID: ${{ needs.gate.outputs.check_run_id }}
+          CHECK_STATUS: in_progress
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 openwisp-actions/.github/actions/bot-ai-review/reusable/report_review_status.py
+
       - name: Generate write app token
         id: app-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -522,6 +557,7 @@ jobs:
       contents: read
     outputs:
       review_url: ${{ steps.publish.outputs.review_url }}
+      review_event: ${{ steps.publish.outputs.review_event }}
     steps:
       - name: Checkout trusted revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -604,7 +640,7 @@ jobs:
 
   finish-ci-request:
     name: Complete CI-aware request
-    needs: [gate, review, publish]
+    needs: [gate, acknowledge, review, publish]
     if: always() && needs.gate.outputs.record_id != ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -615,6 +651,15 @@ jobs:
       contents: read
     steps:
       - *trusted_checkout
+
+      - name: Generate checks app token
+        id: checks-token
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.PRIVATE_KEY }}
+          permission-checks: write
 
       - name: Generate write app token
         id: app-token
@@ -630,13 +675,45 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           APP_ID: ${{ secrets.APP_ID }}
           CI_STATE_KEY: ${{ secrets.PRIVATE_KEY }}
+          CHECKS_TOKEN: ${{ steps.checks-token.outputs.token }}
           PR_NUMBER: ${{ github.event.issue.number }}
           RECORD_ID: ${{ needs.gate.outputs.record_id }}
           PUBLISH_RESULT: ${{ needs.publish.result }}
           REVIEW_URL: ${{ needs.publish.outputs.review_url }}
+          REVIEW_EVENT: ${{ needs.publish.outputs.review_event }}
           SETUP_FAILED: ${{ needs.review.outputs.setup_failed }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python3 openwisp-actions/.github/actions/bot-ai-review/reusable/finish_ci_request.py
+
+  finish-review-check:
+    name: Complete review check
+    needs: [gate, acknowledge, review, publish]
+    if: always() && needs.gate.outputs.check_run_id != '' && needs.gate.outputs.record_id == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - *trusted_checkout
+
+      - name: Generate checks app token
+        id: checks-token
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.PRIVATE_KEY }}
+          permission-checks: write
+
+      - name: Complete check from published verdict
+        env:
+          CHECKS_TOKEN: ${{ steps.checks-token.outputs.token }}
+          REPOSITORY: ${{ github.repository }}
+          CHECK_RUN_ID: ${{ needs.gate.outputs.check_run_id }}
+          CHECK_STATUS: completed
+          REVIEW_EVENT: ${{ needs.publish.outputs.review_event }}
+          REVIEW_URL: ${{ needs.publish.outputs.review_url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 openwisp-actions/.github/actions/bot-ai-review/reusable/report_review_status.py
 
   ci-completion:
     name: Resume CI-aware reviews

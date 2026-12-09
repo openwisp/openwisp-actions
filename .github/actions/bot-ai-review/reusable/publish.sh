@@ -106,6 +106,11 @@ if ! post_review >"$RESPONSE" 2>"$ERROR"; then
     fi
     jq -n '[]' >"$COMMENTS"
     post_review >"$RESPONSE"
+    # Report the change request now, so the check turns red even if posting a later part fails.
+    if [ "$EVENT" = request-changes ] && [ -n "${GITHUB_OUTPUT:-}" ]; then
+      printf 'review_event=%s\n' "$EVENT" >> "$GITHUB_OUTPUT"
+      EVENT_REPORTED=true
+    fi
     for ((INDEX = 1; INDEX < CHUNK_COUNT; INDEX++)); do
       jq -n --slurpfile chunks "$CHUNKS" --argjson index "$INDEX" --arg commit "$HEAD_SHA" \
         '{body: $chunks[0][$index], commit_id: $commit, event: "COMMENT"}' |
@@ -124,6 +129,19 @@ if ! post_review >"$RESPONSE" 2>"$ERROR"; then
   else
     cat "$ERROR" >&2
     exit 1
+  fi
+fi
+if [ -n "${GITHUB_OUTPUT:-}" ]; then
+  if [ "${EVENT_REPORTED:-false}" = false ]; then
+    printf 'review_event=%s\n' "$EVENT" >> "$GITHUB_OUTPUT"
+  fi
+  # Use the successful publication response, including the final split approval.
+  if [ "${CI_AWARE:-false}" != true ]; then
+    RESPONSE_URL=$(jq -Rsr '
+      capture("(?s)\\r?\\n\\r?\\n(?<body>.*)").body | fromjson | .html_url // empty' "$RESPONSE")
+    if [[ "$RESPONSE_URL" == https://* && "$RESPONSE_URL" != *$'\n'* ]]; then
+      printf 'review_url=%s\n' "$RESPONSE_URL" >> "$GITHUB_OUTPUT"
+    fi
   fi
 fi
 if [ "${CI_AWARE:-false}" = true ] && [ -n "${RECORD_ID:-}" ]; then

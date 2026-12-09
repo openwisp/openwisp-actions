@@ -15,6 +15,7 @@ def main():
         os.environ.get("REVIEW_URL", ""),
         os.environ.get("SETUP_FAILED") == "true",
         os.environ.get("RUN_URL", ""),
+        os.environ.get("REVIEW_EVENT", ""),
     )
 
 

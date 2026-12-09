@@ -9,6 +9,7 @@ import subprocess
 from urllib.parse import urlencode
 
 from ci_results import AmbiguousCIError, classify, gh, select_run
+from report_review_status import update as update_check_run
 
 # Do not pass the signing key to gh or other child processes.
 STATE_KEY = os.environ.pop("CI_STATE_KEY", "").encode()
@@ -21,6 +22,49 @@ def record_body(request, message):
     payload = json.dumps(request, separators=(",", ":"), sort_keys=True)
     signature = hmac.new(STATE_KEY, payload.encode(), hashlib.sha256).hexdigest()
     return f"{message}\n\n<!-- ai-review-request {payload} {signature} -->"
+
+
+def save_request_comment(api, comment_id, request, message, title=""):
+    """Persist the check run ID in the signed request comment so a later workflow can update it."""
+    created_check_run = False
+    if os.environ.get("CHECKS_TOKEN"):
+        created_check_run = not request.get("check_run_id")
+        status = "completed" if request["state"] == "done" else "queued"
+        url = request.get("review_url", "")
+        if not url and request.get("run_id"):
+            url = (
+                f"https://github.com/{api.repository}/actions/runs/{request['run_id']}"
+            )
+        if request["state"] == "reviewing":
+            status = "in_progress"
+        update_check_run(
+            request,
+            status,
+            message,
+            url,
+            request.get("review_event", ""),
+            title,
+        )
+        created_check_run = (
+            created_check_run
+            and bool(
+                request.get("check_run_id") or request.get("check_run_unconfirmed")
+            )
+            and status != "completed"
+        )
+    try:
+        api.update(comment_id, record_body(request, message))
+    except Exception:
+        # Complete only a check created by this call. An existing check is left
+        # as is: the comment keeps its earlier state and check ID, so the next
+        # request for this stage and commit reuses it and updates the check.
+        if created_check_run:
+            update_check_run(
+                request,
+                "completed",
+                "Could not save the review request. Request another review.",
+            )
+        raise
 
 
 def parse_record(comment, app_id):
@@ -88,9 +132,11 @@ def register(api, app_id, pr_number, request, pr):
         review_run_id = old.get("review_run_id")
         if old.get("base_ref") != request.get("base_ref"):
             old["state"] = "done"
-            api.update(
+            save_request_comment(
+                api,
                 existing["id"],
-                record_body(old, "The pull request changed base; review skipped."),
+                old,
+                "The pull request changed base; review skipped.",
             )
         elif old["state"] == "waiting":
             # A failed update or a lost completion event can leave CI finished
@@ -107,29 +153,34 @@ def register(api, app_id, pr_number, request, pr):
             if api.workflow_run(review_run_id)["status"] != "completed":
                 return "duplicate", None, None
             old["state"] = "done"
-            api.update(
+            save_request_comment(
+                api,
                 existing["id"],
-                record_body(old, "Previous review ended without cleanup."),
+                old,
+                "Previous review ended without cleanup.",
             )
-    request = {**request, "state": "waiting"}
+    request["state"] = "waiting"
     # Bind the signed request to its actual comment ID before checking CI.
     # A completion during registration is caught by the subsequent CI check.
     comment_id = api.create(pr_number, "Checking primary CI.")
     request["record_id"] = comment_id
-    api.update(comment_id, record_body(request, "Checking primary CI."))
+    save_request_comment(api, comment_id, request, "Checking primary CI.")
     return check_ci(api, comment_id, request, pr)
 
 
-def resume(api, comment, app_id, pr, review_run_id=None):
-    request = parse_record(comment, app_id)
+def resume(api, comment, app_id, pr, review_run_id=None, request=None):
+    if request is None:
+        request = parse_record(comment, app_id)
     if not request or request.get("state") != "waiting":
         return "ignored", None, None
     request["review_run_id"] = review_run_id
     if not is_current(pr, request):
         request["state"] = "done"
-        api.update(
+        save_request_comment(
+            api,
             comment["id"],
-            record_body(request, "The pull request changed or closed; review skipped."),
+            request,
+            "The pull request changed or closed; review skipped.",
         )
         return "stopped", comment["id"], None
     return check_ci(api, comment["id"], request, pr)
@@ -159,7 +210,7 @@ def coordinate(
             return {}
         state, record_id, run = register(api, app_id, pr_number, request, pr)
     else:
-        state, record_id, run = resume(api, comment, app_id, pr, review_run_id)
+        state, record_id, run = resume(api, comment, app_id, pr, review_run_id, request)
     if state != "ready":
         return {}
     return {
@@ -167,6 +218,7 @@ def coordinate(
         "record_id": record_id,
         "run_id": run["id"],
         "attempt": run["run_attempt"],
+        "check_run_id": request.get("check_run_id", ""),
     }
 
 
@@ -211,6 +263,7 @@ def finish(
     review_url="",
     setup_failed=False,
     run_url="",
+    review_event="",
 ):
     comment = api.comment(comment_id)
     request = parse_record(comment, app_id)
@@ -218,12 +271,18 @@ def finish(
         return
     pr = api.pull(pr_number)
     request["state"] = "done"
-    if not is_current(pr, request):
-        update = "Review skipped: the pull request changed or closed."
-    elif review_url:
+    request["review_url"] = run_url
+    # A published approval can trigger auto-merge before this cleanup runs.
+    # Report that verdict on the reviewed commit even if the PR has since changed.
+    if review_url:
         update = f"[review completed]({review_url})."
-    elif publication_result == "success":
+        request["review_url"] = review_url
+        request["review_event"] = review_event
+    elif publication_result == "success" or review_event:
         update = "review completed, but the link is unavailable."
+        request["review_event"] = review_event
+    elif not is_current(pr, request):
+        update = "Review skipped: the pull request changed or closed."
     elif setup_failed:
         update = (
             f"review could not install the CI dependencies ([run]({run_url})). "
@@ -233,7 +292,7 @@ def finish(
         update = f"review did not complete ([run]({run_url})). Request another review."
     waiting = request.get("waiting_message")
     message = f"{waiting}\n\nUpdate: {update}" if waiting else f"Update: {update}"
-    api.update(comment_id, record_body(request, message))
+    save_request_comment(api, comment_id, request, message)
 
 
 def is_current(pr, request):
@@ -284,31 +343,31 @@ def check_ci(api, comment_id, request, pr):
             run = api.ci_run(pr)
     except AmbiguousCIError as error:
         request["state"] = "done"
-        api.update(
+        save_request_comment(
+            api,
             comment_id,
-            record_body(
-                request,
-                f"{error}. Request a new review when CI matches this pull request.",
-            ),
+            request,
+            f"{error}. Request a new review when CI matches this pull request.",
         )
         raise
     except Exception:
         request["state"] = "done"
-        api.update(
+        save_request_comment(
+            api,
             comment_id,
-            record_body(request, "Could not check CI. Request a new review."),
+            request,
+            "Could not check CI. Request a new review.",
         )
         raise
     if run is None:
         request["state"] = "done"
-        api.update(
+        save_request_comment(
+            api,
             comment_id,
-            record_body(
-                request,
-                "No CI run found for this commit. The run may not be visible yet, or the "
-                "workflow may have skipped this PR because of a branch or path filter. "
-                "Request the review again once CI starts.",
-            ),
+            request,
+            "No CI run found for this commit. The run may not be visible yet, or the "
+            "workflow may have skipped this PR because of a branch or path filter. "
+            "Request the review again once CI starts.",
         )
         return "stopped", comment_id, None
     state = classify(run)
@@ -317,19 +376,22 @@ def check_ci(api, comment_id, request, pr):
     ]
     request["run_id"] = run["id"]
     request["attempt"] = run["run_attempt"]
+    title = ""
     if state == "waiting":
+        title = "Waiting for CI to complete."
         message = (
             f"Waiting for [CI to complete]({run['html_url']}) "
             f"before reviewing {request['head_sha'][:7]}."
         )
         request["waiting_message"] = message
     elif state == "ready":
+        title = "Review is running."
         waiting = request.get("waiting_message")
-        update = "Update: review is running."
+        update = "Review is running."
         message = f"{waiting}\n\n{update}" if waiting else update
     else:
         message = f"CI did not finish successfully or fail: {run['html_url']}. Request a new review."
-    api.update(comment_id, record_body(request, message))
+    save_request_comment(api, comment_id, request, message, title)
     return state, comment_id, run
 
 

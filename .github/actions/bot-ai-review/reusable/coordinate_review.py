@@ -4,6 +4,7 @@ import json
 import os
 
 from ci_requests import GitHub, coordinate
+from report_review_status import update as update_check_run
 
 
 def prepare(
@@ -58,6 +59,13 @@ def main():
         int(os.environ["APP_ID"]),
         int(os.environ["GITHUB_RUN_ID"]),
     )
+    if result.get("stage") and not result.get("record_id"):
+        # Without wait_for_ci, no saved request can retry the lookup later. If
+        # the creation response is lost and the lookup also fails, the check
+        # stays queued. This is accepted: it needs two API failures in a row,
+        # the next request creates a fresh check, and wait_for_ci is planned
+        # for all repositories.
+        update_check_run(result, "queued", "Review is queued.")
     # Output names are fixed and values may not introduce additional workflow
     # outputs, including when a repository variable contains a newline.
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
@@ -72,6 +80,7 @@ def main():
             "record_id",
             "run_id",
             "attempt",
+            "check_run_id",
         ):
             value = str(result.get(key, ""))
             if "\n" in value or "\r" in value:

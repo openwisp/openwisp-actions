@@ -462,9 +462,9 @@ the review includes all inline findings in its summary instead. Long
 fallbacks continue in additional review comments.
 
 The model is asked for one review verdict, but it can disobey and return
-several that conflict. If the bot cannot tell which verdict the model
-meant, it reports ``Review not completed`` instead of approving. Request
-another review.
+several verdicts that conflict. If the bot cannot tell which verdict the
+model meant, it reports ``Review not completed`` instead of approving.
+Request another review.
 
 To verify its findings, the model can search the web, fetch pages, edit a
 temporary copy of the pull request and run allowed commands, such as

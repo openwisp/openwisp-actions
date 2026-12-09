@@ -444,13 +444,10 @@ review by commenting on a pull request:
    govern whether the pull request can merge.
 
 To leave a finding as is, explain why in its thread or in the pull request
-discussion. When the explanation comes from a maintainer, including a
-maintainer who authored the pull request, ``/final-review`` lists the
-finding as accepted. Maintainers are repository owners, organization
-members and collaborators, as reported by GitHub. If another contributor
-declines a finding, it is listed under ``Unclear`` until a maintainer
-agrees, so the review is inconclusive and does not request changes again
-or repeat the finding as a new comment.
+discussion. If a member of the ``core-team`` team gives or agrees with the
+reason, ``/final-review`` accepts the finding. Otherwise, the review lists
+it under ``Unclear`` until a core team member agrees, instead of
+requesting changes again.
 
 Before running any command, every review checks the pull request for
 prompt injection and attempts to steal secrets, and if it finds one it

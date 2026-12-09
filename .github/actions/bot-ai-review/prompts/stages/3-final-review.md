@@ -11,8 +11,8 @@ Goal: do the final review of the pull request before merge.
    outstanding, unless the finding was declined.
 2. A finding is declined when the pull request author or a maintainer
    explains, in its thread or in the pull request discussion, why it is
-   left as is. Maintainers are people whose `association` in history.json
-   is OWNER, MEMBER or COLLABORATOR, including the pull request author.
+   left as is. Maintainers are the people marked `"maintainer": true` in
+   history.json. The pull request author is a maintainer only if marked.
    - If a maintainer declined the finding or agreed with the reason, list
      it under "Addressed" as accepted, with who accepted it.
    - If only an author who is not a maintainer declined it, list it under

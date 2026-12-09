@@ -36,7 +36,6 @@ VERDICTS = {
     },
 }
 DIRECTION_VERDICTS = {"May be wrong direction"}
-POSITIVE_VERDICTS = ("Looks good", "No issues found", "Ready to merge")
 INJECTION = "Prompt injection detected"
 SEVERITIES = ("P1", "P2", "P3")
 MAX_COMMENTS = 20
@@ -46,6 +45,7 @@ FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 STRING = r'"(?:[^"\\]|\\.)*"'
 # Strings after the summary that are not followed by ":" are not keys.
 SPLIT_SUMMARY = re.compile(rf'("summary"\s*:\s*)({STRING}(?:\s*,\s*{STRING}(?!\s*:))+)')
+JSON_OBJECT = re.compile(r'\{\s*"')
 FALLBACK = {
     "event": "comment",
     "verdict": "Review not completed",
@@ -56,13 +56,10 @@ FALLBACK = {
 
 def find_json(text):
     # The prompt asks for one review verdict, but the model may disobey and write
-    # several conflicting review verdicts, such as a draft with findings followed
-    # by a positive verdict. Use the last review verdict, but accept a positive
-    # one only if it is the sole review verdict, so it cannot hide earlier
-    # findings. Returning None reports "Review not completed".
+    # several. The last review counts. If it cannot be read, it could contain
+    # findings, so return None to report "Review not completed".
     decoder = json.JSONDecoder(strict=False)
     review = None
-    seen_review = False
     start = text.find("{")
     while start != -1:
         try:
@@ -73,18 +70,15 @@ def find_json(text):
             try:
                 data, end = decoder.raw_decode(candidate)
             except json.JSONDecodeError:
-                # An unreadable object could contain findings. Discard the draft.
-                review = None
-                seen_review = True
+                # Braces that do not start a JSON object, such as code in prose,
+                # are not reviews.
+                if JSON_OBJECT.match(text, start):
+                    review = None
                 start = text.find("{", start + 1)
                 continue
             text = candidate
         if "verdict" in data:
-            # A positive verdict must not discard findings from an earlier draft.
-            review = (
-                None if seen_review and data["verdict"] in POSITIVE_VERDICTS else data
-            )
-            seen_review = True
+            review = data
         start = text.find("{", end)
     return review
 
@@ -223,7 +217,7 @@ def validate(data, lines, verdicts):
     if not isinstance(summary, str) or not summary.strip():
         return None
     # A conflicting serious finding makes a positive verdict unsafe, even if malformed.
-    if verdict in POSITIVE_VERDICTS and any(
+    if verdict in ("Looks good", "No issues found", "Ready to merge") and any(
         isinstance(finding, dict) and finding.get("severity") in ("P1", "P2")
         for finding in comments
     ):

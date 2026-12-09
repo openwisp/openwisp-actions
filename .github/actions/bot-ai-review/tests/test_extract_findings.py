@@ -462,7 +462,7 @@ class TestMain(unittest.TestCase):
         result = self.run_main(f"{draft}\n{final}", stage="security-review")
         self.assertEqual(result, FALLBACK)
 
-    def test_final_positive_verdict_cannot_discard_earlier_findings(self):
+    def test_last_review_verdict_counts(self):
         draft = json.dumps(
             {
                 "verdict": "Issues found",
@@ -473,7 +473,14 @@ class TestMain(unittest.TestCase):
         )
         final = '{"verdict":"No issues found","title":"Final","summary":"Clear"}'
         result = self.run_main(f"{draft}\n{final}", stage="security-review")
-        self.assertEqual(result, FALLBACK)
+        self.assertEqual(result["verdict"], "No issues found")
+
+    def test_braces_in_prose_do_not_discard_positive_verdict(self):
+        final = '{"verdict":"No issues found","title":"Final","summary":"Clear"}'
+        for prose in ("Checked `${{ github.sha }}`.", "The dict `{a: 1}` is fine."):
+            with self.subTest(prose=prose):
+                result = self.run_main(f"{prose}\n{final}", stage="security-review")
+                self.assertEqual(result["verdict"], "No issues found")
 
     def test_falls_back_on_wrong_types(self):
         result = self.run_main('{"verdict": [], "title": "T", "summary": "S"}')

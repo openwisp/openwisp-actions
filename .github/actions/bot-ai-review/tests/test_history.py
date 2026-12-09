@@ -21,11 +21,12 @@ def user(login):
     return {"login": login}
 
 
-def review_comment(id, root=None, login="reviewer", body="Finding"):
+def review_comment(id, root=None, login="reviewer", body="Finding", association=None):
     return {
         "id": id,
         "in_reply_to_id": root,
         "user": user(login),
+        "author_association": association,
         "path": "app.py",
         "line": 1,
         "body": body,
@@ -160,13 +161,15 @@ class TestHistory(unittest.TestCase):
         replies = [
             review_comment(id, root=1, login="contributor") for id in range(2, 26)
         ]
-        replies[-1] = review_comment(25, root=1, login="maintainer", body="OK to keep")
-        with patch.dict(os.environ, {"MAINTAINERS": "other maintainer"}):
-            history = self.run_main(
-                self.files(
-                    [[review_comment(1), *replies]], [thread_page([thread(1, False)])]
-                )
+        replies[-1] = review_comment(
+            25, root=1, login="maintainer", body="OK to keep", association="MEMBER"
+        )
+        history = self.run_main(
+            self.files(
+                [[review_comment(1, association="COLLABORATOR"), *replies]],
+                [thread_page([thread(1, False)])],
             )
+        )
         comments = history["threads"][0]["comments"]
         self.assertEqual(len(comments), 25)
         self.assertEqual(
@@ -176,8 +179,7 @@ class TestHistory(unittest.TestCase):
         self.assertFalse(comments[0]["maintainer"])
 
     def test_combines_pages_and_handles_deleted_users(self):
-        with patch.dict(os.environ, {"MAINTAINERS": ""}):
-            history = self.run_main(self.files([], [thread_page([])]))
+        history = self.run_main(self.files([], [thread_page([])]))
         self.assertEqual(
             history["comments"],
             [

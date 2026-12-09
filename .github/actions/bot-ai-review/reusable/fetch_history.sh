@@ -11,7 +11,5 @@ gh api --paginate --slurp "$API/pulls/$PR_NUMBER/reviews" >"$OUT/reviews.json"
 gh api --paginate --slurp "$API/pulls/$PR_NUMBER/comments" >"$OUT/review-comments.json"
 gh api graphql --paginate --slurp -F owner="$OWNER" -F name="$NAME" \
   -F number="$PR_NUMBER" -F query=@"$DIR/history.graphql" >"$OUT/threads.json"
-maintainers=$(GH_TOKEN=$MEMBERS_TOKEN gh api --paginate \
-  "orgs/$OWNER/teams/core-team/members" --jq '.[].login')
-MAINTAINERS=$maintainers python3 "$DIR/history.py" "$OUT" >"$DATA_DIR/history.json"
+python3 "$DIR/history.py" "$OUT" >"$DATA_DIR/history.json"
 python3 "$DIR/context.py" "$OWNER/$NAME" "$PR_NUMBER" >"$DATA_DIR/context.json"

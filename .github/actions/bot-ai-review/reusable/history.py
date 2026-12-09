@@ -4,8 +4,8 @@ Usage: history.py <directory>
 
 - Reads every page fetched by fetch_history.sh, so no discussion is left out.
 - Groups inline comments into threads with their resolved state.
-- Marks the core team members listed in MAINTAINERS, so the review can
-  tell maintainers' decisions from the pull request author's.
+- Marks organization members, who can also request reviews, so the
+  review can tell their decisions from other contributors'.
 - Removes the prompts that review bots such as CodeRabbit add for AI
   agents, so the reviewer does not mistake them for prompt injection.
 """
@@ -39,9 +39,11 @@ def message(item):
     body = item["body"]
     if (item.get("user") or {}).get("type") == "Bot":
         body = AGENT_PROMPT.sub("", body)
-    login = author(item)
-    maintainers = os.environ.get("MAINTAINERS", "").split()
-    return {"author": login, "maintainer": login in maintainers, "body": body}
+    return {
+        "author": author(item),
+        "maintainer": item.get("author_association") in ("MEMBER", "OWNER"),
+        "body": body,
+    }
 
 
 def build(comments, reviews, review_comments, threads):

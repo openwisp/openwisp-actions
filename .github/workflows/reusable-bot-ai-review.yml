@@ -503,14 +503,6 @@ jobs:
           OPENCODE_AUTH: ${{ secrets.OPENCODE_AUTH }}
         run: bash openwisp-actions/.github/actions/bot-ai-review/reusable/configure_credentials.sh
 
-      - name: Generate members token
-        id: members-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          app-id: ${{ secrets.APP_ID }}
-          private-key: ${{ secrets.PRIVATE_KEY }}
-          permission-members: read
-
       - name: Fetch pull request discussion
         env:
           PYTHONNOUSERSITE: "1"
@@ -519,7 +511,6 @@ jobs:
           OWNER: ${{ github.repository_owner }}
           NAME: ${{ github.event.repository.name }}
           PR_NUMBER: ${{ github.event.issue.number }}
-          MEMBERS_TOKEN: ${{ steps.members-token.outputs.token }}
         run: bash openwisp-actions/.github/actions/bot-ai-review/reusable/fetch_history.sh
 
       - name: Run review

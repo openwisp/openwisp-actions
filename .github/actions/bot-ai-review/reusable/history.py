@@ -39,13 +39,11 @@ def message(item):
     body = item["body"]
     if (item.get("user") or {}).get("type") == "Bot":
         body = AGENT_PROMPT.sub("", body)
-    # Organization members can request reviews, so they can also decline
-    # findings. GitHub already returns their association with each comment.
-    # Reading the core-team roster instead would need a members token and
-    # expose private team membership. A member who hides their membership is
-    # returned as a contributor, so their decline is not accepted, which
-    # fails safe. The final-review prompt requires another member to accept
-    # a P1, so authors cannot get an approval by declining their own P1.
+    # Only public organization members can decline findings: they are the
+    # people who can request reviews, and their comments show contributors
+    # that they maintain the project. Private members are not counted, so
+    # maintainers should make their membership public. A P1 still needs
+    # another member to accept it, as the final-review prompt requires.
     return {
         "author": author(item),
         "maintainer": item.get("author_association") in ("MEMBER", "OWNER"),

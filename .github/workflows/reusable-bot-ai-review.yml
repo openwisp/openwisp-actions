@@ -50,7 +50,6 @@ jobs:
       ci_standard_status: ${{ steps.ci-standardization.outputs.status }}
       ci_standard_missing: ${{ steps.ci-standardization.outputs.missing }}
       runner: ${{ steps.runner.outputs.runner }}
-      maintainers: ${{ steps.maintainers.outputs.logins }}
     steps:
       - &trusted_checkout
         name: Checkout reusable workflow
@@ -151,16 +150,6 @@ jobs:
           BASE_SHA: ${{ steps.pr.outputs.base_sha }}
           BASE_REF: ${{ steps.pr.outputs.base_ref }}
         run: python3 openwisp-actions/.github/actions/bot-ai-review/reusable/coordinate_review.py
-
-      - name: Read maintainers
-        if: steps.coordinate.outputs.stage != ''
-        id: maintainers
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          ORG: ${{ github.repository_owner }}
-        run: |
-          logins=$(gh api --paginate "orgs/$ORG/teams/core-team/members" --jq '.[].login')
-          echo "logins=${logins//$'\n'/ }" >>"$GITHUB_OUTPUT"
 
       - name: Check CI entry points
         if: steps.coordinate.outputs.stage != ''
@@ -514,6 +503,14 @@ jobs:
           OPENCODE_AUTH: ${{ secrets.OPENCODE_AUTH }}
         run: bash openwisp-actions/.github/actions/bot-ai-review/reusable/configure_credentials.sh
 
+      - name: Generate members token
+        id: members-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.PRIVATE_KEY }}
+          permission-members: read
+
       - name: Fetch pull request discussion
         env:
           PYTHONNOUSERSITE: "1"
@@ -522,7 +519,7 @@ jobs:
           OWNER: ${{ github.repository_owner }}
           NAME: ${{ github.event.repository.name }}
           PR_NUMBER: ${{ github.event.issue.number }}
-          MAINTAINERS: ${{ needs.gate.outputs.maintainers }}
+          MEMBERS_TOKEN: ${{ steps.members-token.outputs.token }}
         run: bash openwisp-actions/.github/actions/bot-ai-review/reusable/fetch_history.sh
 
       - name: Run review

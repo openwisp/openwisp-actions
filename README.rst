@@ -441,13 +441,9 @@ review by commenting on a pull request:
    testing limitations appear separately under ``Verification`` and do not
    alone prevent approval. A gap that could change the verdict remains
    ``Unclear`` and makes the review inconclusive. Required CI checks still
-   govern whether the pull request can merge.
-
-To leave a finding as is, explain why in its thread or in the pull request
-discussion. If a member of the ``core-team`` team gives or agrees with the
-reason, ``/final-review`` accepts the finding. Otherwise, the review lists
-it under ``Unclear`` until a core team member agrees, instead of
-requesting changes again.
+   govern whether the pull request can merge. Only members of the
+   ``core-team`` team can leave a finding as is, by explaining why in its
+   thread or in the pull request discussion.
 
 Before running any command, every review checks the pull request for
 prompt injection and attempts to steal secrets, and if it finds one it

@@ -14,7 +14,7 @@ Goal: do the final review of the pull request before merge.
    left as is. Maintainers are the people marked `"maintainer": true` in
    history.json. The pull request author is a maintainer only if marked.
    - If a maintainer declined the finding or agreed with the reason, list
-     it under "Addressed" as accepted, with who accepted it.
+     it under "Addressed" as accepted.
    - If only an author who is not a maintainer declined it, list it under
      "Unclear" as waiting for a maintainer to accept the reason, and
      summarize the reason. If the reason misses a P1 problem, say so in

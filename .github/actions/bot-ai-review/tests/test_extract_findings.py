@@ -456,6 +456,32 @@ class TestMain(unittest.TestCase):
         self.assertEqual(result["verdict"], "Issues found")
         self.assertEqual(len(result["comments"]), 1)
 
+    def test_malformed_final_review_does_not_publish_earlier_verdict(self):
+        draft = '{"verdict":"No issues found","title":"Draft","summary":"Clear"}'
+        final = r'{"summary":"Invalid \_ escape","verdict":"Issues found"}'
+        result = self.run_main(f"{draft}\n{final}", stage="security-review")
+        self.assertEqual(result, FALLBACK)
+
+    def test_last_review_verdict_counts(self):
+        draft = json.dumps(
+            {
+                "verdict": "Issues found",
+                "title": "Bug",
+                "summary": "Input validation is missing.",
+                "comments": [comment(severity="P1")],
+            }
+        )
+        final = '{"verdict":"No issues found","title":"Final","summary":"Clear"}'
+        result = self.run_main(f"{draft}\n{final}", stage="security-review")
+        self.assertEqual(result["verdict"], "No issues found")
+
+    def test_braces_in_prose_do_not_discard_positive_verdict(self):
+        final = '{"verdict":"No issues found","title":"Final","summary":"Clear"}'
+        for prose in ("Checked `${{ github.sha }}`.", "The dict `{a: 1}` is fine."):
+            with self.subTest(prose=prose):
+                result = self.run_main(f"{prose}\n{final}", stage="security-review")
+                self.assertEqual(result["verdict"], "No issues found")
+
     def test_falls_back_on_wrong_types(self):
         result = self.run_main('{"verdict": [], "title": "T", "summary": "S"}')
         self.assertEqual(result["verdict"], FALLBACK["verdict"])

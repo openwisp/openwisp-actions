@@ -45,6 +45,7 @@ FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 STRING = r'"(?:[^"\\]|\\.)*"'
 # Strings after the summary that are not followed by ":" are not keys.
 SPLIT_SUMMARY = re.compile(rf'("summary"\s*:\s*)({STRING}(?:\s*,\s*{STRING}(?!\s*:))+)')
+JSON_OBJECT = re.compile(r'\{\s*"')
 FALLBACK = {
     "event": "comment",
     "verdict": "Review not completed",
@@ -53,21 +54,33 @@ FALLBACK = {
 }
 
 
-def decode(text):
+def find_json(text):
+    # The prompt asks for one review verdict, but the model may disobey and write
+    # several. The last review counts. If it cannot be read, it could contain
+    # findings, so return None to report "Review not completed".
     decoder = json.JSONDecoder(strict=False)
-    for start in reversed([m.start() for m in re.finditer(r"\{", text)]):
-        candidate = text[start:]
+    review = None
+    start = text.find("{")
+    while start != -1:
         try:
-            data, _ = decoder.raw_decode(candidate)
+            data, end = decoder.raw_decode(text, start)
         except json.JSONDecodeError:
-            # Repair this candidate before considering an earlier complete draft.
+            # Repair only this object's split summary, leaving later drafts untouched.
+            candidate = SPLIT_SUMMARY.sub(join_summary, text[start:], count=1)
             try:
-                data, _ = decoder.raw_decode(SPLIT_SUMMARY.sub(join_summary, candidate))
+                data, end = decoder.raw_decode(candidate)
             except json.JSONDecodeError:
+                # Braces that do not start a JSON object, such as code in prose,
+                # are not reviews.
+                if JSON_OBJECT.match(text, start):
+                    review = None
+                start = text.find("{", start + 1)
                 continue
-        if isinstance(data, dict) and "verdict" in data:
-            return data
-    return None
+            text = candidate
+        if "verdict" in data:
+            review = data
+        start = text.find("{", end)
+    return review
 
 
 def join_summary(match):
@@ -77,10 +90,6 @@ def join_summary(match):
         # The answer stays invalid, so the fallback review is published.
         return match.group(0)
     return match.group(1) + json.dumps("\n".join(bullets))
-
-
-def find_json(text):
-    return decode(text)
 
 
 def parse_finding(comment):

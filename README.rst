@@ -489,15 +489,8 @@ To opt in, use ``.github/workflows/ci.yml`` for primary CI and follow the
 read and pull request write permissions.
 
 With opt-in, reviews wait for CI to finish. They proceed when CI passes,
-fails, is cancelled, or times out. If the bot cannot use the run, it says
-why; request a new review once CI is available.
-
-Completion scans and failed-log collection have resource limits. If a
-waiting review does not resume, check the completion workflow and request
-the review again. Without opt-in, reviews run without waiting and say CI
-was not checked. If a review reports missing CI files, see `CI
-standardization (#39)
-<https://github.com/openwisp/openwisp-actions/issues/39>`_.
+fails, is cancelled, or times out. Without opt-in, reviews run without
+waiting and say CI was not checked.
 
 Review checks
 +++++++++++++
@@ -525,12 +518,6 @@ is done, the check shows its result:
 A check belongs to the commit that was reviewed. After a new push, the
 pull request shows the checks of the new commit, so request the review
 again to get a new check.
-
-If a review runner shuts down, check the review job log for ``Resources``
-and ``Processes by RSS``. These lines show available memory and the
-largest processes, along with disk space and process count. Process names
-are restricted to an allowlist and command lines are not logged. Other
-names appear as ``other``, so the log may not identify every process.
 
 The checks do not block merging by default. Maintainers can make ``AI
 final-review`` a required check in the repository settings, but GitHub
@@ -697,6 +684,22 @@ Usage Example
 See the `openwisp-utils AI review caller
 <https://github.com/openwisp/openwisp-utils/blob/master/.github/workflows/bot-ai-review.yml>`_
 for a cross-repository example.
+
+Troubleshooting
++++++++++++++++
+
+If the bot cannot use the CI run, it says why. Request a new review once
+CI is available. Completion scans and failed-log collection have resource
+limits. If a waiting review does not resume, check the completion workflow
+and request the review again. If a review reports missing CI files, see
+`CI standardization (#39)
+<https://github.com/openwisp/openwisp-actions/issues/39>`_.
+
+If a review runner shuts down, check the review job log for ``Resources``
+and ``Processes by RSS``. These lines show available memory and the
+largest processes, along with disk space and process count. Process names
+are restricted to an allowlist and command lines are not logged. Other
+names appear as ``other``, so the log may not identify every process.
 
 Development
 ===========

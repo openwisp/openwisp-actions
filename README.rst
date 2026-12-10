@@ -526,6 +526,12 @@ A check belongs to the commit that was reviewed. After a new push, the
 pull request shows the checks of the new commit, so request the review
 again to get a new check.
 
+If a review runner shuts down, check the review job log for ``Resources``
+and ``Processes by RSS``. These lines show available memory and the
+largest processes, along with disk space and process count. Process names
+are restricted to an allowlist and command lines are not logged. Other
+names appear as ``other``, so the log may not identify every process.
+
 The checks do not block merging by default. Maintainers can make ``AI
 final-review`` a required check in the repository settings, but GitHub
 counts a neutral check as passed, so an inconclusive or incomplete final

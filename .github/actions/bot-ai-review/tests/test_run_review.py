@@ -543,3 +543,35 @@ class TestRunReview(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("123/1/8000/other 124/1/4000/python3", result.stdout)
         self.assertNotIn("secret-name", result.stdout)
+
+    def test_resource_monitor_selects_five_largest_processes(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        fake_ps = os.path.join(directory.name, "ps")
+        with open(fake_ps, "w") as f:
+            f.write(
+                "#!/bin/sh\n"
+                'case "$*" in\n'
+                "  *--sort=-rss*)\n"
+                "    printf '1 0 6000 node\\n2 0 5000 bun\\n3 0 4000 bash\\n"
+                "4 0 3000 python3\\n5 0 2000 sh\\n6 0 1000 timeout\\n';;\n"
+                "  *) printf '6 0 1000 timeout\\n1 0 6000 node\\n"
+                "2 0 5000 bun\\n3 0 4000 bash\\n4 0 3000 python3\\n"
+                "5 0 2000 sh\\n';;\n"
+                "esac\n"
+            )
+        os.chmod(fake_ps, 0o755)
+        script = os.path.join(os.path.dirname(SCRIPT), "monitor_resources.sh")
+        result = subprocess.run(
+            ["bash", script, "999999999", "1"],
+            env={**os.environ, "PATH": f"{directory.name}:{os.environ['PATH']}"},
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(
+            "1/0/6000/node 2/0/5000/bun 3/0/4000/bash " "4/0/3000/python3 5/0/2000/sh",
+            result.stdout,
+        )
+        self.assertNotIn("6/0/1000/timeout", result.stdout)

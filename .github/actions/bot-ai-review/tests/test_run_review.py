@@ -371,7 +371,8 @@ class TestRunReview(unittest.TestCase):
         self.assertTrue(resources, "The resource usage was not printed")
         self.assertRegex(
             lines[resources[0]],
-            r"^Resources: memory \d+/\d+ MiB used, disk \d+ MiB free, \d+ processes$",
+            r"^Resources: memory \d+/\d+ MiB used, \d+ MiB available, "
+            r"disk \d+ MiB free, \d+ processes$",
         )
 
     def test_ci_results_are_attached_when_available(self):
@@ -504,3 +505,41 @@ class TestRunReview(unittest.TestCase):
                     b"Could not check model output for credentials", result.stdout
                 )
                 self.assertNotIn(b"secret-value", result.stdout)
+
+    def test_resource_monitor_reports_memory_and_process_ids_without_commands(self):
+        script = os.path.join(os.path.dirname(SCRIPT), "monitor_resources.sh")
+        result = subprocess.run(
+            ["bash", script, "999999999", "1"],
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertRegex(result.stdout, r"memory \d+/\d+ MiB used, \d+ MiB available")
+        self.assertRegex(
+            result.stdout,
+            r"Processes by RSS \(PID/PPID/KiB/name, review PID 999999999\):"
+            r"(?: \d+/\d+/\d+/(?:other|bash|bun|node|opencode|python3|sh|timeout))+",
+        )
+
+    def test_resource_monitor_hides_unrecognized_process_names(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        fake_ps = os.path.join(directory.name, "ps")
+        with open(fake_ps, "w") as f:
+            f.write(
+                "#!/bin/sh\n"
+                "printf '123 1 8000 secret-name\\n124 1 4000 python3\\n'\n"
+            )
+        os.chmod(fake_ps, 0o755)
+        script = os.path.join(os.path.dirname(SCRIPT), "monitor_resources.sh")
+        result = subprocess.run(
+            ["bash", script, "999999999", "1"],
+            env={**os.environ, "PATH": f"{directory.name}:{os.environ['PATH']}"},
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("123/1/8000/other 124/1/4000/python3", result.stdout)
+        self.assertNotIn("secret-name", result.stdout)

@@ -7,12 +7,19 @@ PID=$1
 INTERVAL=$2
 # Write each report in one call, so it is not split by the tool calls printed meanwhile.
 print_usage() {
-  local memory disk processes
-  memory=$(free -m | awk '/^Mem:/ { print $3 "/" $2 }')
+  local memory disk processes largest
+  memory=$(free -m | awk '/^Mem:/ { print $3 "/" $2 " MiB used, " $7 " MiB available" }')
   disk=$(df -m / | awk 'NR == 2 { print $4 }')
   processes=$(ps -e --no-headers | wc -l)
-  printf 'Resources: memory %s MiB used, disk %s MiB free, %s processes\n' \
+  # Process names can contain credentials or untrusted text. Print only known names.
+  largest=$(ps -eo pid=,ppid=,rss=,comm= --sort=-rss | awk '
+    NR <= 5 {
+      name = $4 ~ /^(bash|bun|node|opencode|python3|sh|timeout)$/ ? $4 : "other"
+      printf " %s/%s/%s/%s", $1, $2, $3, name
+    }')
+  printf 'Resources: memory %s, disk %s MiB free, %s processes\n' \
     "$memory" "$disk" "$processes"
+  printf 'Processes by RSS (PID/PPID/KiB/name, review PID %s):%s\n' "$PID" "$largest"
 }
 
 print_usage

@@ -96,3 +96,8 @@ it in the description as manual test evidence. Design the test to demonstrate
 the intended behavior. Investigate failures, fix issues in scope, and repeat the
 test as needed. Do not merge test or prerequisite pull requests without explicit
 authorization, and report any behavior that could not be verified.
+
+Carry out end-to-end testing in `openwisp/bot-testing-ground` autonomously. Set up
+the test, request reviews, inspect results, and repeat as needed instead of asking the
+maintainer to perform routine test steps. Exercise the real workflow and observable
+outcome, not just an isolated component, when the change affects the end-to-end flow.

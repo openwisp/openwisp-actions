@@ -476,7 +476,7 @@ jobs:
 
       - name: Install OpenCode
         # The exact OpenCode release is pinned.
-        run: npm install -g opencode-ai@1.18.35 # zizmor: ignore[adhoc-packages]
+        run: npm install -g @opencode/cli@2.5.1 # zizmor: ignore[adhoc-packages]
 
       - name: Install trusted CI dependencies
         if: steps.ci.outcome == 'success'

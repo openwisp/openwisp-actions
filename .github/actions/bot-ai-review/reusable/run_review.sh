@@ -9,32 +9,53 @@ if [ -z "$MODEL" ]; then
 fi
 EVENTS="$RUNNER_TEMP/events.jsonl"
 OUTPUT="$RUNNER_TEMP/output.txt"
-export OPENCODE_CONFIG="$DIR/../opencode.json"
+export XDG_DATA_HOME="${RUNNER_TEMP:?}/opencode-data"
+export XDG_CONFIG_HOME="$XDG_DATA_HOME/config"
+export XDG_CACHE_HOME="$XDG_DATA_HOME/cache"
+export XDG_STATE_HOME="$XDG_DATA_HOME/state"
+# Stop the memory-limited review before deleting its credential database.
+REVIEW=""
+cleanup() {
+  if [ -n "$REVIEW" ]; then
+    kill -TERM "$REVIEW" 2>/dev/null || true
+    wait "$REVIEW" 2>/dev/null || true
+  fi
+  rm -rf -- "$XDG_DATA_HOME"
+}
+trap cleanup EXIT
+install -d -m 700 "$XDG_DATA_HOME" "$XDG_CONFIG_HOME/opencode"
+CONFIG="$XDG_CONFIG_HOME/opencode/opencode.json"
 if [ "${ALLOW_ENV_FILES:-false}" = true ]; then
-  # The workflow allowlists repositories that commit non-secret .env defaults;
-  # retain external-directory restrictions when allowing those files to be read.
-  CONFIG="$RUNNER_TEMP/opencode.json"
-  jq '.permission.read = {"*": "allow", "*.env": "allow", "*.env.*": "allow"}' \
-    "$OPENCODE_CONFIG" >"$CONFIG"
-  export OPENCODE_CONFIG="$CONFIG"
-fi
-export OPENCODE_DISABLE_PROJECT_CONFIG=1
-export OPENCODE_DISABLE_EXTERNAL_SKILLS=1
-export OPENCODE_ENABLE_EXA=1
-export XDG_DATA_HOME="$RUNNER_TEMP/opencode-data"
-
-if (cd "$PR_DIR" && opencode debug skill --pure) \
-  | jq -e '.[] | select(.location != "<built-in>")' >/dev/null; then
-  echo "::error::Repository skills were loaded"
-  exit 1
+  # Only allowlisted repositories commit non-secret .env defaults.
+  jq '(.permissions[] | select(.action == "read" and
+    (.resource == "*.env" or .resource == "*.env.*"))).effect = "allow"' "$DIR/../opencode.json" >"$CONFIG"
+else
+  cp "$DIR/../opencode.json" "$CONFIG"
 fi
 
-opencode models "${MODEL%%/*}" --refresh || true
-VARIANT=()
+# OpenCode v2 uses the current directory for both API queries and the review session.
+cd "$PR_DIR"
+AUTH="$XDG_DATA_HOME/credentials.json"
+TOKENS=""
+if [[ "$MODEL" == github-copilot/* ]] || [ -f "$AUTH" ]; then
+  # Copilot uses the original device token throughout a review. Keep it off command lines.
+  if ! TOKENS=$(jq -er --arg provider "${MODEL%%/*}" '
+      .[] | select(.integrationID == $provider) | .value |
+      (.refresh, .access, .key) | select(type == "string" and test("\\S"))
+    ' "$AUTH" 2>/dev/null); then
+    echo "::error::Could not check model output for credentials"
+    exit 1
+  fi
+  if ! opencode auth import --standalone <"$AUTH" >/dev/null 2>&1; then
+    echo "::error::Could not import OpenCode credentials"
+    exit 1
+  fi
+  rm -f "$AUTH"
+fi
+
+timeout --kill-after=5s 60s python3 -I "$DIR/validate_opencode.py" "$CONFIG" "$MODEL" "${EFFORT:-}"
 if [ -n "${EFFORT:-}" ]; then
-  opencode models "${MODEL%%/*}" --verbose |
-    python3 "$DIR/validate_effort.py" "$MODEL" "$EFFORT"
-  VARIANT=(--variant "$EFFORT")
+  MODEL="$MODEL#$EFFORT"
 fi
 chmod a-w "$DATA_DIR"/*
 FILES=(--file "$DATA_DIR/pr.diff")
@@ -51,16 +72,6 @@ fi
 REVIEW_MINUTES=50
 PROMPT=$("$DIR/build_prompt.sh" "$STAGE" "$REVIEW_MINUTES" \
   "$RUNNER_TEMP/shared-guidance/guidance.md")
-AUTH="$XDG_DATA_HOME/opencode/auth.json"
-# OpenCode can replace a token during the review. Keep the starting credentials so a
-# line containing a replaced token is still hidden.
-INITIAL_AUTH="$XDG_DATA_HOME/initial-auth.json"
-if [ -f "$AUTH" ]; then
-  install -m 600 "$AUTH" "$INITIAL_AUTH"
-fi
-mkdir -p "$XDG_DATA_HOME"
-chmod 700 "$XDG_DATA_HOME"
-HISTORY="$XDG_DATA_HOME/credential-history"
 export AI_REVIEW_STARTS="$RUNNER_TEMP/tool-starts.jsonl"
 STATUS=0
 : >"$EVENTS"
@@ -70,10 +81,9 @@ rm -f "$OOM_FILE"
 # Leave room for the workflow and any CI services that are already running.
 MEMORY_LIMIT=$(awk '/^MemAvailable:/ { printf "%.0f\n", $2 * 1024 * 3 / 4 }' /proc/meminfo)
 bash "$DIR/limit_memory_usage.sh" "$MEMORY_LIMIT" "$OOM_FILE" \
-  timeout --verbose --kill-after=30s "${REVIEW_MINUTES}m" opencode run "$PROMPT" --pure --format json \
-  --model "$MODEL" --dir "$PR_DIR" "${VARIANT[@]}" "${FILES[@]}" </dev/null >"$EVENTS" &
+  timeout --verbose --kill-after=30s "${REVIEW_MINUTES}m" opencode run --standalone --format json \
+  --model "$MODEL" "${FILES[@]}" -- "$PROMPT" </dev/null >"$EVENTS" &
 REVIEW=$!
-trap 'kill -TERM "$REVIEW" 2>/dev/null || true' EXIT
 # On cancellation, stop the review via the EXIT trap. Exit 130 for SIGINT
 # (interrupt) and 143 for SIGTERM (termination).
 trap 'exit 130' INT
@@ -82,18 +92,16 @@ trap 'exit 143' TERM
 # the events are lost with it. Disable workflow commands while printing model output.
 STOP=$(openssl rand -hex 16)
 echo "::stop-commands::$STOP"
-python3 "$DIR/print_progress.py" "$AUTH" "$MODEL" "$INITIAL_AUTH" "$HISTORY" "$REVIEW" \
-  "$AI_REVIEW_STARTS" "$EVENTS" &
+python3 "$DIR/print_progress.py" "$REVIEW" "$AI_REVIEW_STARTS" "$EVENTS" <<<"$TOKENS" &
 PROGRESS=$!
 bash "$DIR/monitor_resources.sh" "$REVIEW" 60 &
 MONITOR=$!
 wait "$REVIEW" || STATUS=$?
-trap - EXIT INT TERM
+REVIEW=""
+trap - INT TERM
 wait "$PROGRESS" "$MONITOR" || true
-rm -f "$INITIAL_AUTH"
 echo "::$STOP::"
 if [ -f "$OOM_FILE" ]; then
-  rm -f "$AUTH" "$HISTORY"
   echo "memory_limit_exceeded=true" >>"$GITHUB_OUTPUT"
   echo "::error::AI review exceeded its memory limit. Request another review."
   exit 1
@@ -102,32 +110,6 @@ if [ "$STATUS" -eq 124 ]; then
   echo "::warning::The review hit the $REVIEW_MINUTES-minute limit"
 fi
 
-# The output can contain a token replaced during the review: the progress printer saved
-# every token it saw.
-if ! TOKENS=$(cat "$HISTORY" 2>/dev/null); then
-  rm -f "$AUTH"
-  echo "::error::Could not check model output for credentials"
-  exit 1
-fi
-rm -f "$HISTORY"
-# Copilot is configured with an auth file. Without its token, diagnostics cannot be scanned safely.
-if [[ "$MODEL" == github-copilot/* ]] && \
-  ! jq -e '[."github-copilot" | .refresh, .access | select(type == "string" and length > 0)] | length > 0' \
-    "$AUTH" >/dev/null 2>&1; then
-  rm -f "$AUTH"
-  echo "::error::Could not check model output for credentials"
-  exit 1
-fi
-if [ -f "$AUTH" ]; then
-  if ! CURRENT=$(jq -r '.[] | .refresh, .access, .key | select(type == "string" and length > 0)' \
-    "$AUTH" 2>/dev/null); then
-    rm -f "$AUTH"
-    echo "::error::Could not check model output for credentials"
-    exit 1
-  fi
-  rm -f "$AUTH"
-  TOKENS+=$'\n'$CURRENT
-fi
 # Pass tokens through stdin so sandbox processes cannot read them in the process list.
 # Drop empty lines, which would match any output.
 if printf '%s\n' "$TOKENS" | sed '/^$/d' | grep -qF -f - "$EVENTS"; then
@@ -143,7 +125,7 @@ fi
 
 # Disable GitHub workflow commands while printing untrusted model output.
 echo "::stop-commands::$STOP"
-jq -r 'select(.type == "error") | "Error: \(.error.data.message // .error.name)"' "$EVENTS" || true
+jq -r 'select(.type == "error") | "Error: \(.error.message // .error.type)"' "$EVENTS" || true
 jq -r 'select(.type == "step_finish") | .part
   | "Step: \(.reason), output tokens: \(.tokens.output), reasoning tokens: \(.tokens.reasoning)"' \
   "$EVENTS" || true
@@ -152,10 +134,12 @@ if [ "$STATUS" -ne 0 ]; then
   echo "::error::The model run did not complete (exit status: $STATUS)"
   exit 1
 fi
-# Earlier text events can be progress updates. Use the last text event as the answer.
-jq -rs '[.[] | select(.type == "text") | .part.text] | last // ""' "$EVENTS" >"$OUTPUT"
+# Earlier text events can be progress updates, so the last text event is the answer.
+# Read events one at a time instead of loading the entire log into memory, which
+# can be large when the review runs many tools.
+jq -nr 'last(inputs | select(.type == "text") | .part.text) // ""' "$EVENTS" >"$OUTPUT"
 if ! [ -s "$OUTPUT" ] || ! grep -q '[^[:space:]]' "$OUTPUT"; then
-  REASON=$(jq -rs '[.[] | select(.type == "step_finish") | .part.reason] | last // "none"' "$EVENTS")
+  REASON=$(jq -nr 'last(inputs | select(.type == "step_finish") | .part.reason) // "none"' "$EVENTS")
   echo "::error::The model ended without an answer (finish reason: $REASON)"
   exit 1
 fi

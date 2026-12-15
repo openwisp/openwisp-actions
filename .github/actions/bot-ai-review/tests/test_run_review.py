@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 import yaml
 
@@ -56,11 +57,11 @@ class TestRunReview(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 with open(os.path.join(root, "args")) as f:
                     args = f.read().splitlines()
-                if effort:
-                    index = args.index("--variant")
-                    self.assertEqual(args[index + 1], effort)
-                else:
-                    self.assertNotIn("--variant", args)
+                expected = "provider/model#xhigh" if effort else "provider/model"
+                self.assertEqual(args[args.index("--model") + 1], expected)
+                self.assertIn("--standalone", args)
+                self.assertNotIn("--auto", args)
+                self.assertEqual(Path(root, "cwd").read_text().strip(), f"{root}/pr")
 
     def test_rejects_unsupported_effort_before_running_review(self):
         event = {"type": "text", "part": {"text": "not JSON"}}
@@ -71,7 +72,10 @@ class TestRunReview(unittest.TestCase):
 
     def test_rejects_missing_or_invalid_model_metadata(self):
         event = {"type": "text", "part": {"text": "not JSON"}}
-        for metadata in ('other/model\n{"variants":{"xhigh":{}}}', "provider/model\n{"):
+        for metadata in (
+            '{"data":[{"providerID":"other","id":"model","variants":[{"id":"xhigh"}]}]}',
+            '{"data":[',
+        ):
             with self.subTest(metadata=metadata):
                 root, result = self.run_review(event, effort="xhigh", metadata=metadata)
                 self.assertNotEqual(result.returncode, 0)
@@ -79,15 +83,26 @@ class TestRunReview(unittest.TestCase):
 
     def test_finds_variants_for_selected_model_in_provider_catalog(self):
         event = {"type": "text", "part": {"text": "not JSON"}}
-        metadata = (
-            'provider/other\n{"variants": {"high": {}}}\n'
-            'provider/model\n{\n  "variants": {"xhigh": {}}\n}\n'
-            'provider/last\n{"variants": {}}\n'
+        metadata = json.dumps(
+            {
+                "data": [
+                    {
+                        "providerID": "provider",
+                        "id": "other",
+                        "variants": [{"id": "high"}],
+                    },
+                    {
+                        "providerID": "provider",
+                        "id": "model",
+                        "variants": [{"id": "xhigh"}],
+                    },
+                ]
+            }
         )
         root, result = self.run_review(event, effort="xhigh", metadata=metadata)
         self.assertEqual(result.returncode, 0, result.stderr)
         with open(os.path.join(root, "args")) as f:
-            self.assertIn("--variant\nxhigh\n", f.read())
+            self.assertIn("--model\nprovider/model#xhigh\n", f.read())
 
     def run_review(
         self,
@@ -103,12 +118,13 @@ class TestRunReview(unittest.TestCase):
         wait_file=None,
         start_event=None,
         split_event=False,
-        rotated_auth=None,
-        refreshed_auth=None,
         allow_env_files=False,
         oom=False,
         oom_kill=None,
         memory_peak="",
+        skills=None,
+        stage="final-review",
+        ignore_config=False,
     ):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -116,67 +132,31 @@ class TestRunReview(unittest.TestCase):
         for name in ("bin", "pr", "data", "shared-guidance"):
             os.mkdir(os.path.join(root, name))
         if auth is not None:
-            auth_dir = os.path.join(root, "opencode-data", "opencode")
+            auth_dir = os.path.join(root, "opencode-data")
             os.makedirs(auth_dir)
-            with open(os.path.join(auth_dir, "auth.json"), "w") as f:
+            with open(
+                os.path.join(root, "opencode-data", "credentials.json"), "w"
+            ) as f:
                 if isinstance(auth, str):
                     f.write(auth)
                 else:
-                    json.dump({model.split("/")[0]: auth}, f)
+                    json.dump(
+                        [{"integrationID": model.split("/")[0], "value": auth}], f
+                    )
         files = ["pr.diff", "context.json", "history.json"]
         if guidance:
             files.append("guidance.md")
         if ci_results:
             files.append("ci-results.json")
+        if stage == "review":
+            files.append("threat-model.rst")
         for name in files:
             with open(os.path.join(root, "data", name), "w") as f:
                 f.write("guidance")
         with open(os.path.join(root, "shared-guidance", "guidance.md"), "w") as f:
             f.write("")
         fake = os.path.join(root, "bin", "opencode")
-        with open(fake, "w") as f:
-            f.write(
-                "#!/bin/sh\n"
-                "if [ \"$1\" = debug ]; then echo '[]'; exit 0; fi\n"
-                'if [ "$1" = models ]; then\n'
-                '  if [ "${3:-}" = --verbose ]; then printf "%s\\n" "$MODEL_METADATA"; fi\n'
-                "  exit 0\n"
-                "fi\n"
-                'printf \'%s\\n\' "$@" >"$RUNNER_TEMP/args"\n'
-                'cp "$OPENCODE_CONFIG" "$RUNNER_TEMP/config.json"\n'
-                # Stand in for OpenCode replacing a token before reporting a tool call.
-                'if [ -n "${ROTATED_AUTH:-}" ]; then\n'
-                '  printf \'%s\' "$ROTATED_AUTH" >"$XDG_DATA_HOME/opencode/auth.json"\n'
-                "fi\n"
-                # Stand in for the sandbox shell recording a command as it starts,
-                # optionally while OpenCode has written only part of an event.
-                'if [ -n "${SPLIT_EVENT:-}" ]; then\n'
-                "  half=$((${#EVENT} / 2))\n"
-                '  printf \'%s\' "$EVENT" | cut -c "1-$half" | tr -d "\\n"\n'
-                "  sleep 1.5\n"
-                "fi\n"
-                'if [ -n "${START_EVENT:-}" ]; then\n'
-                '  printf \'%s\\n\' "$START_EVENT" >>"$AI_REVIEW_STARTS"\n'
-                "fi\n"
-                # Stand in for OpenCode replacing the token again before the next event.
-                'if [ -n "${REFRESHED_AUTH:-}" ]; then\n'
-                "  sleep 1\n"
-                '  printf \'%s\' "$REFRESHED_AUTH" >"$XDG_DATA_HOME/opencode/auth.json"\n'
-                "fi\n"
-                'if [ -n "${SPLIT_EVENT:-}" ]; then\n'
-                "  sleep 1.5\n"
-                '  printf \'%s\' "$EVENT" | cut -c "$((half + 1))-"\n'
-                "else\n"
-                "  printf '%s\\n' \"$EVENT\"\n"
-                "fi\n"
-                # Give up after 30 seconds, so a missing tool call fails the test.
-                "i=0\n"
-                'while [ -n "${WAIT_FILE:-}" ] && [ ! -e "$WAIT_FILE" ] && [ "$i" -lt 300 ]; do\n'
-                "  sleep 0.1; i=$((i + 1))\n"
-                "done\n"
-                'touch "$RUNNER_TEMP/model-finished"\n'
-                'exit "$MODEL_STATUS"\n'
-            )
+        shutil.copyfile(Path(__file__).parent / "fixtures" / "fake_opencode.sh", fake)
         os.chmod(fake, 0o755)
         # Only the test subprocess uses this temporary sudo; system sudo is unchanged.
         sudo = os.path.join(root, "bin", "sudo")
@@ -195,15 +175,20 @@ class TestRunReview(unittest.TestCase):
             "DATA_DIR": f"{root}/data",
             "MODEL": model,
             "EFFORT": effort,
-            "MODEL_METADATA": metadata or 'provider/model\n{"variants":{"xhigh":{}}}',
-            "STAGE": "final-review",
-            "EVENT": json.dumps(event),
+            "MODEL_METADATA": metadata
+            or '{"data":[{"providerID":"provider","id":"model","variants":[{"id":"xhigh"}]}]}',
+            "SKILLS": json.dumps({"data": skills or []}),
+            "IGNORE_CONFIG": "1" if ignore_config else "",
+            "STAGE": stage,
+            "EVENT": (
+                "\n".join(map(json.dumps, event))
+                if isinstance(event, list)
+                else json.dumps(event)
+            ),
             "MODEL_STATUS": str(status),
             "WAIT_FILE": wait_file or "",
             "START_EVENT": json.dumps(start_event) if start_event else "",
             "SPLIT_EVENT": "1" if split_event else "",
-            "ROTATED_AUTH": json.dumps(rotated_auth) if rotated_auth else "",
-            "REFRESHED_AUTH": json.dumps(refreshed_auth) if refreshed_auth else "",
             "ALLOW_ENV_FILES": "true" if allow_env_files else "false",
             "GITHUB_OUTPUT": f"{root}/github-output",
             "OOM": "1" if oom else "0",
@@ -226,7 +211,7 @@ class TestRunReview(unittest.TestCase):
     TOOL_EVENT = {
         "type": "tool_use",
         "part": {
-            "tool": "bash",
+            "tool": "shell",
             "state": {"status": "completed", "input": {"command": "./runtests"}},
         },
     }
@@ -237,7 +222,7 @@ class TestRunReview(unittest.TestCase):
         wait_file = os.path.join(directory.name, "finish")
         root, process = self.run_review(self.TOOL_EVENT, wait_file=wait_file)
         for line in process.stdout:
-            if line == b"Tool: bash (completed) ./runtests\n":
+            if line == b"Tool: shell (completed) ./runtests\n":
                 break
         else:
             self.fail("The tool call was not printed")
@@ -248,7 +233,7 @@ class TestRunReview(unittest.TestCase):
         open(wait_file, "w").close()
         output = process.stdout.read()
         self.assertEqual(process.wait(timeout=30), 1)
-        self.assertNotIn(b"Tool: bash", output, "The tool call was printed twice")
+        self.assertNotIn(b"Tool: shell", output, "The tool call was printed twice")
 
     def test_commands_are_printed_when_they_start(self):
         directory = tempfile.TemporaryDirectory()
@@ -277,12 +262,12 @@ class TestRunReview(unittest.TestCase):
         )
         lines = result.stdout.decode().splitlines()
         self.assertIn("Started: ./runtests", lines)
-        self.assertIn("Tool: bash (completed) ./runtests", lines)
+        self.assertIn("Tool: shell (completed) ./runtests", lines)
 
     def test_tool_calls_are_printed_with_workflow_commands_disabled(self):
         _, result = self.run_review(self.TOOL_EVENT)
         lines = result.stdout.decode().splitlines()
-        tool = lines.index("Tool: bash (completed) ./runtests")
+        tool = lines.index("Tool: shell (completed) ./runtests")
         start = max(
             index
             for index, line in enumerate(lines[:tool])
@@ -295,7 +280,7 @@ class TestRunReview(unittest.TestCase):
         event = {
             "type": "tool_use",
             "part": {
-                "tool": "bash",
+                "tool": "shell",
                 "state": {
                     "status": "completed",
                     "input": {"command": "echo access-secret"},
@@ -312,7 +297,7 @@ class TestRunReview(unittest.TestCase):
         event = {
             "type": "tool_use",
             "part": {
-                "tool": "bash",
+                "tool": "shell",
                 "state": {
                     "status": "completed",
                     "input": {"command": "echo api-secret"},
@@ -325,56 +310,11 @@ class TestRunReview(unittest.TestCase):
         self.assertIn(b"Tool call hidden: it contains a credential", result.stdout)
         self.assertIn(b"The model output contains a credential", result.stdout)
 
-    def test_tool_call_containing_a_replaced_token_is_hidden(self):
-        event = {
-            "type": "tool_use",
-            "part": {
-                "tool": "bash",
-                "state": {
-                    "status": "completed",
-                    "input": {"command": "echo old-secret"},
-                },
-            },
-        }
-        _, result = self.run_review(
-            event,
-            auth={"access": "old-secret"},
-            rotated_auth={"provider": {"access": "new-secret"}},
-        )
-        self.assertNotIn(b"old-secret", result.stdout)
-        self.assertIn(b"Tool call hidden: it contains a credential", result.stdout)
-
-    def test_token_replaced_between_events_is_hidden(self):
-        event = {
-            "type": "tool_use",
-            "part": {
-                "tool": "bash",
-                "state": {
-                    "status": "completed",
-                    "input": {"command": "echo second-secret"},
-                },
-            },
-        }
-        start = {"type": "tool_start", "args": ["-c", "./runtests"]}
-        _, result = self.run_review(
-            event,
-            auth={"access": "first-secret"},
-            rotated_auth={"provider": {"access": "second-secret"}},
-            start_event=start,
-            refreshed_auth={"provider": {"access": "third-secret"}},
-        )
-        self.assertIn(b"Started: ./runtests", result.stdout)
-        self.assertNotIn(b"second-secret", result.stdout)
-        self.assertIn(b"Tool call hidden: it contains a credential", result.stdout)
-
     def test_tool_calls_are_not_printed_without_copilot_credentials(self):
-        _, result = self.run_review(self.TOOL_EVENT, model="github-copilot/model")
+        root, result = self.run_review(self.TOOL_EVENT, model="github-copilot/model")
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn(b"./runtests", result.stdout)
-        self.assertIn(
-            b"Tool call hidden: the credentials could not be read",
-            result.stdout,
-        )
+        self.assertFalse(Path(root, "args").exists())
 
     def test_resource_usage_is_printed_before_the_review(self):
         _, result = self.run_review(self.TOOL_EVENT)
@@ -403,12 +343,25 @@ class TestRunReview(unittest.TestCase):
                 root, result = self.run_review(event, allow_env_files=allowed)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 with open(os.path.join(root, "config.json")) as f:
-                    permission = json.load(f)["permission"]
-                self.assertEqual(
-                    permission.get("read", {}).get("*.env"),
-                    "allow" if allowed else None,
-                )
-                self.assertEqual(permission["external_directory"]["*"], "deny")
+                    config = json.load(f)
+                rules = {
+                    (rule["action"], rule["resource"]): rule["effect"]
+                    for rule in config["permissions"]
+                }
+                for pattern in ("*.env", "*.env.*"):
+                    self.assertEqual(
+                        rules["read", pattern], "allow" if allowed else "deny"
+                    )
+                self.assertEqual(rules["external_directory", "*"], "deny")
+                self.assertEqual(rules["*", "*"], "deny")
+                self.assertEqual(rules["shell", "*"], "deny")
+                self.assertEqual(rules["shell", "./runtests"], "allow")
+                self.assertEqual(config["shell"], "/usr/local/bin/ai-review-shell")
+                for action in ("skill.use", "plugin.use", "mcp.use"):
+                    self.assertIn(
+                        {"action": action, "effect": "deny", "resource": "*"},
+                        config["policies"],
+                    )
 
     def test_only_allowlisted_repositories_read_env_files(self):
         path = os.path.join(
@@ -425,7 +378,7 @@ class TestRunReview(unittest.TestCase):
     def test_failed_model_run_logs_error_event(self):
         event = {
             "type": "error",
-            "error": {"data": {"message": "Provider unavailable"}},
+            "error": {"type": "unknown", "message": "Provider unavailable"},
         }
         root, result = self.run_review(event, status=1)
         self.assertNotEqual(result.returncode, 0)
@@ -433,7 +386,7 @@ class TestRunReview(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(root, "findings.json")))
 
     def test_failed_model_run_does_not_log_access_token(self):
-        event = {"type": "error", "error": {"data": {"message": "access-secret"}}}
+        event = {"type": "error", "error": {"message": "access-secret"}}
         _, result = self.run_review(
             event,
             status=1,
@@ -449,7 +402,7 @@ class TestRunReview(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn(b"secret-value", result.stdout)
         self.assertIn(b"Could not check model output for credentials", result.stdout)
-        self.assertFalse(os.path.exists(f"{root}/opencode-data/opencode/auth.json"))
+        self.assertFalse(Path(root, "opencode-data").exists())
 
     def test_credential_scan_does_not_put_token_in_arguments(self):
         event = {"type": "error", "error": {"data": {"message": "access-secret"}}}
@@ -475,27 +428,10 @@ class TestRunReview(unittest.TestCase):
         self.assertIn(b"Could not check model output for credentials", result.stdout)
         self.assertNotIn(b"provider message", result.stdout)
 
-    def test_replaced_token_in_model_output_is_not_logged(self):
-        start = {"type": "tool_start", "args": ["-c", "./runtests"]}
-        for token in ("first-secret", "second-secret"):
-            with self.subTest(token=token):
-                event = {"type": "error", "error": {"data": {"message": token}}}
-                _, result = self.run_review(
-                    event,
-                    status=1,
-                    auth={"access": "first-secret"},
-                    rotated_auth={"provider": {"access": "second-secret"}},
-                    start_event=start,
-                    refreshed_auth={"provider": {"access": "third-secret"}},
-                )
-                self.assertNotEqual(result.returncode, 0)
-                self.assertNotIn(token.encode(), result.stdout)
-                self.assertIn(b"The model output contains a credential", result.stdout)
-
     def test_nonmatching_credentials_allow_failed_run_diagnostics(self):
         event = {
             "type": "error",
-            "error": {"data": {"message": "Provider unavailable"}},
+            "error": {"type": "unknown", "message": "Provider unavailable"},
         }
         _, result = self.run_review(
             event,
@@ -597,6 +533,7 @@ class TestRunReview(unittest.TestCase):
                 root, result = self.run_review(event, status=137, oom=oom)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertFalse(os.path.exists(f"{root}/findings.json"))
+                self.assertFalse(Path(root, "opencode-data").exists())
                 self.assertNotIn(b"50-minute limit", result.stdout)
                 if oom:
                     self.assertIn(b"exceeded its memory limit", result.stdout)
@@ -656,3 +593,80 @@ class TestRunReview(unittest.TestCase):
                     self.assertIn(b"peak: 128 MiB", result.stderr)
                 else:
                     self.assertNotIn(b"peak:", result.stderr)
+
+    def test_aborts_if_skills_are_loaded(self):
+        root, result = self.run_review(self.TOOL_EVENT, skills=[{"id": "untrusted"}])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(Path(root, "args").exists())
+
+    def test_free_reviews_use_last_answer_and_stage_inputs(self):
+        events = [
+            {"type": "text", "part": {"text": "Checking"}},
+            self.TOOL_EVENT,
+            {"type": "text", "part": {"text": "final answer"}},
+            {
+                "type": "step_finish",
+                "part": {"reason": "stop", "tokens": {"output": 8, "reasoning": 1}},
+            },
+        ]
+        for stage in ("review", "security-review", "final-review"):
+            with self.subTest(stage=stage):
+                root, result = self.run_review(
+                    events,
+                    stage=stage,
+                    model="opencode/deepseek-v4.1-flash-free",
+                    guidance=True,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                args = Path(root, "args").read_text().splitlines()
+                self.assertIn("opencode/deepseek-v4.1-flash-free", args)
+                self.assertEqual(
+                    f"{root}/data/threat-model.rst" in args, stage == "review"
+                )
+                self.assertEqual(
+                    f"{root}/data/guidance.md" in args, stage != "security-review"
+                )
+                self.assertFalse(Path(root, "imported").exists())
+                self.assertEqual(Path(root, "output.txt").read_text(), "final answer\n")
+                self.assertIn(
+                    b"Step: stop, output tokens: 8, reasoning tokens: 1", result.stdout
+                )
+
+    def test_copilot_import_and_cleanup(self):
+        event = {"type": "text", "part": {"text": "not JSON"}}
+        root, result = self.run_review(
+            event, model="github-copilot/model", auth={"access": "example-token"}
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(Path(root, "imported").exists())
+        self.assertFalse(Path(root, "opencode-data").exists())
+        self.assertNotIn("example-token", Path(root, "args").read_text())
+
+    def test_configure_copilot_credentials(self):
+        script = Path(SCRIPT).with_name("configure_credentials.sh")
+        with tempfile.TemporaryDirectory() as root:
+            result = subprocess.run(
+                ["bash", script],
+                env={
+                    **os.environ,
+                    "RUNNER_TEMP": root,
+                    "OPENCODE_AUTH": "example-token",
+                },
+                capture_output=True,
+                check=True,
+            )
+            self.assertNotIn(b"example-token", result.stdout + result.stderr)
+            path = Path(root, "opencode-data", "credentials.json")
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            (credential,) = json.loads(path.read_text())
+            self.assertEqual(credential["integrationID"], "github-copilot")
+            self.assertTrue(credential["active"])
+            self.assertEqual(credential["value"]["methodID"], "device")
+            self.assertEqual(credential["value"]["access"], "example-token")
+            self.assertEqual(credential["value"]["refresh"], "example-token")
+
+    def test_ignored_sandbox_config_stops_before_model_call(self):
+        root, result = self.run_review(self.TOOL_EVENT, ignore_config=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"sandbox configuration", result.stderr)
+        self.assertFalse(Path(root, "args").exists())

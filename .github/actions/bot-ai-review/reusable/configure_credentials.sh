@@ -2,10 +2,14 @@
 # Configure OpenCode's GitHub Copilot credentials for the review.
 set -euo pipefail
 
-AUTH_DIR="$RUNNER_TEMP/opencode-data/opencode"
+umask 077
+AUTH_DIR="$RUNNER_TEMP/opencode-data"
 mkdir -p "$AUTH_DIR"
-chmod 700 "$RUNNER_TEMP/opencode-data"
-jq -n --arg token "$OPENCODE_AUTH" \
-  '{"github-copilot": {type: "oauth", refresh: $token, access: $token, expires: 0}}' \
-  >"$AUTH_DIR/auth.json"
-chmod 600 "$AUTH_DIR/auth.json"
+# Only the GitHub Copilot workflow step calls this script. Other providers may
+# use a different credential format or no credentials.
+# OpenCode v2 imports Copilot's device token in both OAuth fields.
+jq -en '
+  env.OPENCODE_AUTH | select(type == "string" and test("\\S")) |
+  [{id: "cred_review", integrationID: "github-copilot", label: "AI review", active: true,
+    value: {type: "oauth", methodID: "device", refresh: ., access: ., expires: 0}}]
+' >"$AUTH_DIR/credentials.json"

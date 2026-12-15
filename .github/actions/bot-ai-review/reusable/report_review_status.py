@@ -9,6 +9,8 @@ import time
 ATTEMPTS = 3
 RETRY_DELAY = 5
 ERRORS = (subprocess.CalledProcessError, ValueError, KeyError)
+MEMORY_LIMIT_TITLE = "AI review exceeded its memory limit."
+MEMORY_LIMIT_MESSAGE = f"{MEMORY_LIMIT_TITLE} Request another review."
 
 
 def find_check_run(request, env):
@@ -69,13 +71,14 @@ def update(request, status, summary, url="", event="", title=""):
         del request["check_run_unconfirmed"]
         if found:
             request["check_run_id"] = found
-    title = title or summary.splitlines()[0]
     if status == "completed":
         title = {
             "approve": "Review approved.",
             "request-changes": "Review requested changes.",
             "comment": "Comment-only review; no approval.",
-        }.get(event, "Review did not complete; no approval.")
+        }.get(event, title or "Review did not complete; no approval.")
+    else:
+        title = title or summary.splitlines()[0]
     payload = {
         "status": status,
         "output": {"title": title, "summary": summary},
@@ -140,9 +143,13 @@ def main():
     event = os.environ.get("REVIEW_EVENT", "")
     url = os.environ.get("REVIEW_URL") or os.environ["RUN_URL"]
     summary = "Review is running."
+    title = ""
     if status == "completed":
         summary = f"See the [review or workflow run]({url}) for details."
-    update(request, status, summary, url, event)
+        if not event and os.environ.get("MEMORY_LIMIT_EXCEEDED") == "true":
+            title = MEMORY_LIMIT_TITLE
+            summary = f"{MEMORY_LIMIT_MESSAGE} [View workflow run]({url})."
+    update(request, status, summary, url, event, title)
 
 
 if __name__ == "__main__":

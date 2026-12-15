@@ -16,6 +16,7 @@ def main():
         os.environ.get("SETUP_FAILED") == "true",
         os.environ.get("RUN_URL", ""),
         os.environ.get("REVIEW_EVENT", ""),
+        memory_limit_exceeded=os.environ.get("MEMORY_LIMIT_EXCEEDED") == "true",
     )
 
 

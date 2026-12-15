@@ -2,7 +2,9 @@
 
 import json
 import os
+import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -13,6 +15,7 @@ SCRIPT = os.path.join(
     "reusable",
     "run_review.sh",
 )
+FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
 
 
 class TestRunReview(unittest.TestCase):
@@ -103,6 +106,9 @@ class TestRunReview(unittest.TestCase):
         rotated_auth=None,
         refreshed_auth=None,
         allow_env_files=False,
+        oom=False,
+        oom_kill=None,
+        memory_peak="",
     ):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -172,6 +178,10 @@ class TestRunReview(unittest.TestCase):
                 'exit "$MODEL_STATUS"\n'
             )
         os.chmod(fake, 0o755)
+        # Only the test subprocess uses this temporary sudo; system sudo is unchanged.
+        sudo = os.path.join(root, "bin", "sudo")
+        shutil.copyfile(os.path.join(FIXTURES, "fake_sudo.sh"), sudo)
+        os.chmod(sudo, 0o755)
         if grep_script:
             grep = os.path.join(root, "bin", "grep")
             with open(grep, "w") as f:
@@ -195,6 +205,10 @@ class TestRunReview(unittest.TestCase):
             "ROTATED_AUTH": json.dumps(rotated_auth) if rotated_auth else "",
             "REFRESHED_AUTH": json.dumps(refreshed_auth) if refreshed_auth else "",
             "ALLOW_ENV_FILES": "true" if allow_env_files else "false",
+            "GITHUB_OUTPUT": f"{root}/github-output",
+            "OOM": "1" if oom else "0",
+            "OOM_KILL": str(int(oom if oom_kill is None else oom_kill)),
+            "MEMORY_PEAK": memory_peak,
         }
         if wait_file:
             process = subprocess.Popen(
@@ -575,3 +589,70 @@ class TestRunReview(unittest.TestCase):
             result.stdout,
         )
         self.assertNotIn("6/0/1000/timeout", result.stdout)
+
+    def test_only_confirmed_oom_reports_memory_failure(self):
+        event = {"type": "text", "part": {"text": "partial answer"}}
+        for oom in (False, True):
+            with self.subTest(oom=oom):
+                root, result = self.run_review(event, status=137, oom=oom)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(os.path.exists(f"{root}/findings.json"))
+                self.assertNotIn(b"50-minute limit", result.stdout)
+                if oom:
+                    self.assertIn(b"exceeded its memory limit", result.stdout)
+                    with open(f"{root}/github-output") as output:
+                        self.assertEqual(output.read(), "memory_limit_exceeded=true\n")
+                else:
+                    self.assertNotIn(b"exceeded its memory limit", result.stdout)
+                    self.assertFalse(os.path.exists(f"{root}/github-output"))
+
+    @unittest.skipUnless(
+        os.environ.get("GITHUB_ACTIONS") == "true", "requires a hosted cgroup v2 runner"
+    )
+    def test_kernel_limits_memory_in_review_child_processes(self):
+        script = os.path.join(os.path.dirname(SCRIPT), "limit_memory_usage.sh")
+        memory_limit_bytes = 64 * 1024**2
+        with tempfile.TemporaryDirectory() as root:
+            marker = os.path.join(root, "oom")
+            for size, oom in ((1, False), (192, True)):
+                with self.subTest(oom=oom):
+                    parent_finished = os.path.join(root, f"parent-finished-{size}")
+                    # Run with a 64 MiB limit. A 1 MiB allocation leaves room for
+                    # Python itself; 192 MiB clearly exceeds the limit.
+                    # The markers show whether the limit was hit and the parent survived.
+                    result = subprocess.run(
+                        [
+                            "bash",
+                            script,
+                            str(memory_limit_bytes),
+                            marker,
+                            sys.executable,
+                            os.path.join(FIXTURES, "memory_child.py"),
+                            str(size),
+                            parent_finished,
+                        ],
+                        capture_output=True,
+                        timeout=15,
+                    )
+                    self.assertEqual(result.returncode == 0, not oom, result.stderr)
+                    self.assertEqual(os.path.exists(marker), oom)
+                    self.assertEqual(os.path.exists(parent_finished), not oom)
+
+    def test_host_oom_kill_is_not_reported_as_review_memory_limit(self):
+        event = {"type": "text", "part": {"text": "partial answer"}}
+        root, result = self.run_review(event, status=137, oom_kill=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn(b"exceeded its memory limit", result.stdout)
+        self.assertFalse(os.path.exists(f"{root}/github-output"))
+
+    def test_reports_memory_limit_and_available_peak_to_stderr(self):
+        event = {"type": "text", "part": {"text": "answer"}}
+        for peak in ("", str(128 * 1024**2)):
+            with self.subTest(peak=peak):
+                _, result = self.run_review(event, memory_peak=peak)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(b"Review memory limit:", result.stderr)
+                if peak:
+                    self.assertIn(b"peak: 128 MiB", result.stderr)
+                else:
+                    self.assertNotIn(b"peak:", result.stderr)

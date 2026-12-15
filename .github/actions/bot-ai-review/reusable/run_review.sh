@@ -58,20 +58,30 @@ if [ -n "${EFFORT:-}" ]; then
   MODEL="$MODEL#$EFFORT"
 fi
 chmod a-w "$DATA_DIR"/*
-FILES=(--file "$DATA_DIR/pr.diff")
+INPUTS=("$DATA_DIR/pr.diff")
 if { [ "$STAGE" = review ] || [ "$STAGE" = final-review ]; } && [ -s "$DATA_DIR/guidance.md" ]; then
-  FILES+=(--file "$DATA_DIR/guidance.md")
+  INPUTS+=("$DATA_DIR/guidance.md")
 fi
 if [ "$STAGE" = review ]; then
-  FILES+=(--file "$DATA_DIR/threat-model.rst")
+  INPUTS+=("$DATA_DIR/threat-model.rst")
 fi
-FILES+=(--file "$DATA_DIR/context.json" --file "$DATA_DIR/history.json")
+INPUTS+=("$DATA_DIR/context.json" "$DATA_DIR/history.json")
 if [ -s "$DATA_DIR/ci-results.json" ]; then
-  FILES+=(--file "$DATA_DIR/ci-results.json")
+  INPUTS+=("$DATA_DIR/ci-results.json")
 fi
 REVIEW_MINUTES=50
 PROMPT=$("$DIR/build_prompt.sh" "$STAGE" "$REVIEW_MINUTES" \
   "$RUNNER_TEMP/shared-guidance/guidance.md")
+FILES=()
+for input in "${INPUTS[@]}"; do
+  # OpenCode v2 rejects files over 10 MiB. Keep them available for chunked
+  # reads rather than aborting before the model can assess the review.
+  if [ "$(wc -c <"$input")" -gt 10485760 ]; then
+    PROMPT+=$'\n'"The file $input is too large to attach. Read it in chunks."
+  else
+    FILES+=(--file "$input")
+  fi
+done
 export AI_REVIEW_STARTS="$RUNNER_TEMP/tool-starts.jsonl"
 STATUS=0
 : >"$EVENTS"

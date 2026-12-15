@@ -124,6 +124,7 @@ class TestRunReview(unittest.TestCase):
         skills=None,
         stage="final-review",
         ignore_config=False,
+        large_file=None,
     ):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -151,7 +152,10 @@ class TestRunReview(unittest.TestCase):
             files.append("threat-model.rst")
         for name in files:
             with open(os.path.join(root, "data", name), "w") as f:
-                f.write("guidance")
+                if name == large_file:
+                    f.write("x" * (10 * 1024 * 1024 + 1))
+                else:
+                    f.write("guidance")
         with open(os.path.join(root, "shared-guidance", "guidance.md"), "w") as f:
             f.write("")
         fake = os.path.join(root, "bin", "opencode")
@@ -678,3 +682,13 @@ class TestRunReview(unittest.TestCase):
                 )
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(b"Configure OPENCODE_AUTH", result.stdout + result.stderr)
+
+    def test_oversized_inputs_remain_available_without_attachments(self):
+        event = {"type": "text", "part": {"text": "answer"}}
+        for name in ("pr.diff", "history.json"):
+            with self.subTest(name=name):
+                root, result = self.run_review(event, large_file=name)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                args = Path(root, "args").read_text()
+                self.assertNotIn(f"--file\n{root}/data/{name}\n", args)
+                self.assertIn(f"{root}/data/{name}", args)

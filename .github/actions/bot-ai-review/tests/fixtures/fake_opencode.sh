@@ -32,6 +32,13 @@ case "$1" in
   run) ;;
   *) exit 2 ;;
 esac
+# Match the OpenCode v2 attachment size limit.
+for ((index = 1; index <= $#; index++)); do
+  if [ "${!index}" = "--file" ]; then
+    next=$((index + 1))
+    if [ "$(wc -c <"${!next}")" -gt 10485760 ]; then exit 1; fi
+  fi
+done
 pwd >"$RUNNER_TEMP/cwd"
 printf '%s\n' "$@" >"$RUNNER_TEMP/args"
 cp "$XDG_CONFIG_HOME/opencode/opencode.json" "$RUNNER_TEMP/config.json"

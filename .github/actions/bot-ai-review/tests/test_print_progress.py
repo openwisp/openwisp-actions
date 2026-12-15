@@ -138,11 +138,37 @@ class TestPrintProgress(unittest.TestCase):
         spec.loader.exec_module(module)
         raw = json.dumps(completion("./runtests", 123)).encode()
         stream = io.BytesIO(raw[:20])
-        pending, partial = module.read_events(stream, b"")
+        pending, partial, dropping = module.read_events(stream, b"", False)
         self.assertEqual(pending, [])
         self.assertEqual(partial, raw[:20])
+        self.assertFalse(dropping)
         stream.write(raw[20:] + b"\n")
         stream.seek(20)
-        pending, partial = module.read_events(stream, partial)
+        pending, partial, dropping = module.read_events(stream, partial, dropping)
         self.assertEqual(pending, [(123, "Tool: shell (completed) ./runtests")])
         self.assertEqual(partial, b"")
+        self.assertFalse(dropping)
+
+    def test_oversized_event_is_discarded_until_newline(self):
+        spec = importlib.util.spec_from_file_location("print_progress", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.MAX_EVENT_BYTES = 256
+        stream = io.BytesIO(b"x" * 300)
+        pending, partial, dropping = module.read_events(stream, b"", False)
+        self.assertEqual(
+            pending, [(0, "Progress event omitted: record exceeds 256 bytes")]
+        )
+        self.assertEqual(partial, b"")
+        self.assertTrue(dropping)
+        tail = (
+            b"x" * 300
+            + b"\n"
+            + json.dumps(completion("./runtests", 123)).encode()
+            + b"\n"
+        )
+        stream = io.BytesIO(tail)
+        pending, partial, dropping = module.read_events(stream, partial, dropping)
+        self.assertEqual(pending, [(123, "Tool: shell (completed) ./runtests")])
+        self.assertEqual(partial, b"")
+        self.assertFalse(dropping)

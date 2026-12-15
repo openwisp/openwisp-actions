@@ -12,6 +12,8 @@ import os
 import sys
 import time
 
+MAX_EVENT_BYTES = 1024 * 1024
+
 
 def describe(event):
     if event.get("type") == "tool_start":
@@ -51,17 +53,30 @@ def show(text, tokens):
     return text
 
 
-def read_events(stream, partial):
-    """Keep incomplete lines for the next read and discard unused tool output."""
+def read_events(stream, partial, dropping):
+    """Keep incomplete lines for the next read and discard oversized events."""
     events = []
-    for line in stream:
+    while line := stream.readline(MAX_EVENT_BYTES + 1):
+        if dropping:
+            if line.endswith(b"\n"):
+                dropping = False
+            continue
+        if len(partial) + len(line) > MAX_EVENT_BYTES:
+            # Progress runs outside the review cgroup, so a giant event must not
+            # exhaust the runner while waiting for its terminating newline.
+            events.append(
+                (0, f"Progress event omitted: record exceeds {MAX_EVENT_BYTES} bytes")
+            )
+            partial = b""
+            dropping = not line.endswith(b"\n")
+            continue
         partial += line
         if line.endswith(b"\n"):
             event = parse(partial)
             partial = b""
             if event:
                 events.append(event)
-    return events, partial
+    return events, partial, dropping
 
 
 def main():
@@ -70,6 +85,7 @@ def main():
     files = [open(path, "rb") for path in paths]
     # Process only complete lines, which OpenCode may write in parts.
     partial = [b""] * len(files)
+    dropping = [False] * len(files)
     pending = []
     while True:
         # Check before the last read, so events written before the end are printed.
@@ -77,7 +93,9 @@ def main():
         # Records are written as they happen: those over a second old are in the files.
         written = time.time() * 1000 - 1000
         for index, f in enumerate(files):
-            events, partial[index] = read_events(f, partial[index])
+            events, partial[index], dropping[index] = read_events(
+                f, partial[index], dropping[index]
+            )
             # Only timestamps and descriptions are retained for ordering.
             pending.extend(events)
         # Print the records of both files in the order they happened, holding

@@ -461,10 +461,11 @@ comments labeled ``P1`` to ``P3``. A ``Maintainer decision needed``
 verdict is posted as a comment and keeps earlier change requests of the
 same stage. Conclusive reviews attempt to dismiss earlier Companion change
 requests of the same stage. If dismissal fails, the bot posts a separate
-review comment so maintainers can check the earlier requests. The GitHub
-App needs pull request write permission and, when branch protection
-restricts who can dismiss reviews, must be allowed to dismiss them in the
-`branch protection settings
+review comment. When available, it links to the affected reviews and
+workflow logs and includes the HTTP status. The GitHub App needs pull
+request write permission and, when branch protection restricts who can
+dismiss reviews, must be allowed to dismiss them in the `branch protection
+settings
 <https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#restrict-who-can-dismiss-pull-request-reviews>`_.
 If GitHub rejects an inline finding because its diff entry is too large,
 the review includes all inline findings in its summary instead. Long

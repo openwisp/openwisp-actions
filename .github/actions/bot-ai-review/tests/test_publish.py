@@ -33,7 +33,8 @@ case "$*" in
   *"--jq .state"*) echo "${REMOTE_STATE:-open}" ;;
   *"--jq .base.ref"*) echo "${REMOTE_BASE:-master}" ;;
   *"issues/comments/9 --jq .user.id"*) echo 42 ;;
-  *"/dismissals"*) if [ "${FAIL_DISMISS:-}" = 1 ]; then echo 'dismissal denied' >&2; exit 1; fi ;;
+  *"/dismissals"*)
+    if [ "${FAIL_DISMISS:-}" = 1 ]; then echo 'gh: dismissal denied (HTTP 403)' >&2; exit 1; fi ;;
   "api --paginate "*) if [ "${FAIL_LIST:-}" = 1 ]; then exit 1; fi; cat "$STATE/reviews.json" ;;
   "api -X POST "*)
     cat >"$STATE/request.json"
@@ -536,6 +537,15 @@ class TestPublish(unittest.TestCase):
         self.assertTrue(
             any(line.startswith("notice ") and "earlier" in line for line in log)
         )
+
+    def test_dismissal_warning_links_review_and_reports_http_status(self):
+        log, _ = publish(APPROVED, comments=(), fail_dismiss=True)
+        notice = next(line for line in log if line.startswith("notice "))
+        self.assertIn(
+            "https://github.com/openwisp/repo/pull/1#pullrequestreview-1", notice
+        )
+        self.assertIn("HTTP 403", notice)
+        self.assertIn("https://github.com/openwisp/repo/actions/runs/123", notice)
 
 
 if __name__ == "__main__":

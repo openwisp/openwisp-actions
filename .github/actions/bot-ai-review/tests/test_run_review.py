@@ -117,7 +117,6 @@ class TestRunReview(unittest.TestCase):
         model="provider/model",
         wait_file=None,
         start_event=None,
-        split_event=False,
         allow_env_files=False,
         oom=False,
         oom_kill=None,
@@ -188,7 +187,6 @@ class TestRunReview(unittest.TestCase):
             "MODEL_STATUS": str(status),
             "WAIT_FILE": wait_file or "",
             "START_EVENT": json.dumps(start_event) if start_event else "",
-            "SPLIT_EVENT": "1" if split_event else "",
             "ALLOW_ENV_FILES": "true" if allow_env_files else "false",
             "GITHUB_OUTPUT": f"{root}/github-output",
             "OOM": "1" if oom else "0",
@@ -255,11 +253,9 @@ class TestRunReview(unittest.TestCase):
         process.stdout.read()
         self.assertEqual(process.wait(timeout=30), 0)
 
-    def test_command_starting_while_an_event_is_written_is_printed(self):
+    def test_command_start_and_tool_completion_are_printed(self):
         start = {"type": "tool_start", "args": ["-c", "./runtests"]}
-        _, result = self.run_review(
-            self.TOOL_EVENT, start_event=start, split_event=True
-        )
+        _, result = self.run_review(self.TOOL_EVENT, start_event=start)
         lines = result.stdout.decode().splitlines()
         self.assertIn("Started: ./runtests", lines)
         self.assertIn("Tool: shell (completed) ./runtests", lines)
@@ -670,3 +666,15 @@ class TestRunReview(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(b"sandbox configuration", result.stderr)
         self.assertFalse(Path(root, "args").exists())
+
+    def test_missing_copilot_secret_reports_configuration_error(self):
+        script = Path(SCRIPT).with_name("configure_credentials.sh")
+        for token in ("", "  "):
+            with self.subTest(token=token), tempfile.TemporaryDirectory() as root:
+                result = subprocess.run(
+                    ["bash", script],
+                    env={**os.environ, "RUNNER_TEMP": root, "OPENCODE_AUTH": token},
+                    capture_output=True,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(b"Configure OPENCODE_AUTH", result.stdout + result.stderr)

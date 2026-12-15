@@ -51,6 +51,19 @@ def show(text, tokens):
     return text
 
 
+def read_events(stream, partial):
+    """Keep incomplete lines for the next read and discard unused tool output."""
+    events = []
+    for line in stream:
+        partial += line
+        if line.endswith(b"\n"):
+            event = parse(partial)
+            partial = b""
+            if event:
+                events.append(event)
+    return events, partial
+
+
 def main():
     pid, *paths = sys.argv[1:]
     tokens = set(filter(None, sys.stdin.read().splitlines()))
@@ -64,16 +77,9 @@ def main():
         # Records are written as they happen: those over a second old are in the files.
         written = time.time() * 1000 - 1000
         for index, f in enumerate(files):
-            for line in f:
-                partial[index] += line
-                if line.endswith(b"\n"):
-                    event = parse(partial[index])
-                    partial[index] = b""
-                    if event:
-                        # Tool output is not printed. Keep only the timestamp and
-                        # description while waiting to order progress messages.
-                        pending.append(event)
-                del line
+            events, partial[index] = read_events(f, partial[index])
+            # Only timestamps and descriptions are retained for ordering.
+            pending.extend(events)
         # Print the records of both files in the order they happened, holding
         # each until any earlier record of the other file has been read.
         pending.sort(key=lambda item: item[0])

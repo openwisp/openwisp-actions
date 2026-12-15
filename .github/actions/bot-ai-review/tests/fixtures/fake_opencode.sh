@@ -35,13 +35,6 @@ esac
 pwd >"$RUNNER_TEMP/cwd"
 printf '%s\n' "$@" >"$RUNNER_TEMP/args"
 cp "$XDG_CONFIG_HOME/opencode/opencode.json" "$RUNNER_TEMP/config.json"
-# A command can start before OpenCode finishes writing an earlier event.
-if [ -n "$SPLIT_EVENT" ]; then
-  half=$((${#EVENT} / 2))
-  printf '%s' "${EVENT:0:half}"
-  sleep 1.5
-  EVENT=${EVENT:half}
-fi
 if [ -n "$START_EVENT" ]; then
   printf '%s\n' "$START_EVENT" >>"$AI_REVIEW_STARTS"
 fi

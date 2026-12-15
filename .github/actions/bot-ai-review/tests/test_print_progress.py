@@ -1,6 +1,7 @@
 """Test that progress logging stays ordered and hides credentials."""
 
 import importlib.util
+import io
 import json
 import os
 import subprocess
@@ -130,3 +131,18 @@ class TestPrintProgress(unittest.TestCase):
             module.parse(json.dumps(event)),
             (123, "Tool: shell (completed) ./runtests"),
         )
+
+    def test_partial_event_is_buffered_until_complete(self):
+        spec = importlib.util.spec_from_file_location("print_progress", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        raw = json.dumps(completion("./runtests", 123)).encode()
+        stream = io.BytesIO(raw[:20])
+        pending, partial = module.read_events(stream, b"")
+        self.assertEqual(pending, [])
+        self.assertEqual(partial, raw[:20])
+        stream.write(raw[20:] + b"\n")
+        stream.seek(20)
+        pending, partial = module.read_events(stream, partial)
+        self.assertEqual(pending, [(123, "Tool: shell (completed) ./runtests")])
+        self.assertEqual(partial, b"")

@@ -8,8 +8,11 @@ mkdir -p "$AUTH_DIR"
 # Only the GitHub Copilot workflow step calls this script. Other providers may
 # use a different credential format or no credentials.
 # OpenCode v2 imports Copilot's device token in both OAuth fields.
-jq -en '
+if ! jq -en '
   env.OPENCODE_AUTH | select(type == "string" and test("\\S")) |
   [{id: "cred_review", integrationID: "github-copilot", label: "AI review", active: true,
     value: {type: "oauth", methodID: "device", refresh: ., access: ., expires: 0}}]
-' >"$AUTH_DIR/credentials.json"
+' >"$AUTH_DIR/credentials.json"; then
+  echo "::error::Configure OPENCODE_AUTH with a GitHub Copilot token."
+  exit 1
+fi

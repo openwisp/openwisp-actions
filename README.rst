@@ -146,6 +146,9 @@ ambient token is not used for these mutations.
 - ``OPENWISP_BOT_PRIVATE_KEY`` (required): OpenWISP Bot GitHub App private
   key.
 
+The token steps read the GitHub App client ID from the
+``OPENWISP_BOT_CLIENT_ID`` organization variable.
+
 The OpenWISP Bot needs **Projects: Read** permission at the org level to
 check issue project assignments via GraphQL. Without it, valid external
 PRs might be wrongly flagged as ``invalid``.
@@ -370,6 +373,9 @@ Secrets
 - ``OPENWISP_BOT_APP_ID`` (required): OpenWISP Bot GitHub App ID.
 - ``OPENWISP_BOT_PRIVATE_KEY`` (required): OpenWISP Bot GitHub App private
   key.
+
+The token steps read the GitHub App client ID from the
+``OPENWISP_BOT_CLIENT_ID`` organization variable.
 
 Model configuration
 +++++++++++++++++++

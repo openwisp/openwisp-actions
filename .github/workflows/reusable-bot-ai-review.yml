@@ -81,7 +81,7 @@ jobs:
         id: app-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ secrets.APP_ID }}
+          client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PRIVATE_KEY }}
           permission-members: read
           permission-pull-requests: read
@@ -111,7 +111,7 @@ jobs:
         id: ci-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ secrets.APP_ID }}
+          client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PRIVATE_KEY }}
           permission-pull-requests: write
           permission-actions: read
@@ -125,7 +125,7 @@ jobs:
           startsWith(github.event.comment.body, '/ai-review-resume '))
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ secrets.APP_ID }}
+          client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PRIVATE_KEY }}
           permission-checks: write
 
@@ -175,7 +175,7 @@ jobs:
         continue-on-error: true
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ secrets.APP_ID }}
+          client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: openwisp-opencode-configs
@@ -213,7 +213,7 @@ jobs:
         continue-on-error: true
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ secrets.APP_ID }}
+          client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PRIVATE_KEY }}
           permission-checks: write
 
@@ -230,7 +230,7 @@ jobs:
         id: app-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ secrets.APP_ID }}
+          client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PRIVATE_KEY }}
           permission-pull-requests: write
 
@@ -307,7 +307,7 @@ jobs:
         id: ci-results-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ secrets.APP_ID }}
+          client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PRIVATE_KEY }}
           permission-actions: read
 
@@ -589,7 +589,7 @@ jobs:
         id: app-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ secrets.APP_ID }}
+          client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PRIVATE_KEY }}
           permission-pull-requests: write
 
@@ -624,7 +624,7 @@ jobs:
         id: app-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ secrets.APP_ID }}
+          client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PRIVATE_KEY }}
           permission-pull-requests: write
 
@@ -657,7 +657,7 @@ jobs:
         continue-on-error: true
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ secrets.APP_ID }}
+          client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PRIVATE_KEY }}
           permission-checks: write
 
@@ -665,7 +665,7 @@ jobs:
         id: app-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ secrets.APP_ID }}
+          client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PRIVATE_KEY }}
           permission-pull-requests: write
 
@@ -700,7 +700,7 @@ jobs:
         continue-on-error: true
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ secrets.APP_ID }}
+          client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PRIVATE_KEY }}
           permission-checks: write
 
@@ -733,7 +733,7 @@ jobs:
         id: ci-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ secrets.APP_ID }}
+          client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PRIVATE_KEY }}
           permission-pull-requests: write
 

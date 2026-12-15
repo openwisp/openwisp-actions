@@ -260,7 +260,7 @@ def test_workflow_limits_check_permissions_to_progress_jobs():
         for step in job["steps"]:
             options = step.get("with", {})
             if options.get("permission-checks") == "write":
-                assert set(options) == {"app-id", "private-key", "permission-checks"}
+                assert set(options) == {"client-id", "private-key", "permission-checks"}
                 assert step["continue-on-error"] is True
                 writers.add(name)
             token = step.get("env", {}).get("CHECKS_TOKEN")

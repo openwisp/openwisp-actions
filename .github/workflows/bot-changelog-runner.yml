@@ -117,7 +117,7 @@ jobs:
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         id: app-token
         with:
-          client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID || secrets.OPENWISP_BOT_APP_ID }}
+          client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
           private-key: ${{ secrets.OPENWISP_BOT_PRIVATE_KEY }}
           permission-issues: read
           permission-pull-requests: write

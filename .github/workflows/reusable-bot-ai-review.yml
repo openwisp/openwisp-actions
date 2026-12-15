@@ -264,6 +264,7 @@ jobs:
       pull-requests: read # Reads the pull request description, reviews and comments.
     outputs:
       setup_failed: ${{ steps.deps.outcome == 'failure' }}
+      memory_limit_exceeded: ${{ steps.run-review.outputs.memory_limit_exceeded }}
     steps:
       - name: Require a GitHub-hosted review runner
         if: runner.environment != 'github-hosted'
@@ -514,6 +515,7 @@ jobs:
         run: bash openwisp-actions/.github/actions/bot-ai-review/reusable/fetch_history.sh
 
       - name: Run review
+        id: run-review
         env:
           PYTHONNOUSERSITE: "1"
           PYTHONPATH: ""
@@ -682,6 +684,7 @@ jobs:
           REVIEW_URL: ${{ needs.publish.outputs.review_url }}
           REVIEW_EVENT: ${{ needs.publish.outputs.review_event }}
           SETUP_FAILED: ${{ needs.review.outputs.setup_failed }}
+          MEMORY_LIMIT_EXCEEDED: ${{ needs.review.outputs.memory_limit_exceeded }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python3 openwisp-actions/.github/actions/bot-ai-review/reusable/finish_ci_request.py
 
@@ -712,6 +715,7 @@ jobs:
           CHECK_STATUS: completed
           REVIEW_EVENT: ${{ needs.publish.outputs.review_event }}
           REVIEW_URL: ${{ needs.publish.outputs.review_url }}
+          MEMORY_LIMIT_EXCEEDED: ${{ needs.review.outputs.memory_limit_exceeded }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python3 openwisp-actions/.github/actions/bot-ai-review/reusable/report_review_status.py
 

@@ -65,9 +65,19 @@ export AI_REVIEW_STARTS="$RUNNER_TEMP/tool-starts.jsonl"
 STATUS=0
 : >"$EVENTS"
 : >"$AI_REVIEW_STARTS"
-timeout --kill-after=30s "${REVIEW_MINUTES}m" opencode run "$PROMPT" --pure --format json \
+OOM_FILE="$RUNNER_TEMP/review-oom"
+rm -f "$OOM_FILE"
+# Leave room for the workflow and any CI services that are already running.
+MEMORY_LIMIT=$(awk '/^MemAvailable:/ { printf "%.0f\n", $2 * 1024 * 3 / 4 }' /proc/meminfo)
+bash "$DIR/limit_memory_usage.sh" "$MEMORY_LIMIT" "$OOM_FILE" \
+  timeout --verbose --kill-after=30s "${REVIEW_MINUTES}m" opencode run "$PROMPT" --pure --format json \
   --model "$MODEL" --dir "$PR_DIR" "${VARIANT[@]}" "${FILES[@]}" </dev/null >"$EVENTS" &
 REVIEW=$!
+trap 'kill -TERM "$REVIEW" 2>/dev/null || true' EXIT
+# On cancellation, stop the review via the EXIT trap. Exit 130 for SIGINT
+# (interrupt) and 143 for SIGTERM (termination).
+trap 'exit 130' INT
+trap 'exit 143' TERM
 # Print tool calls and resource usage while the review runs: if the runner is lost,
 # the events are lost with it. Disable workflow commands while printing model output.
 STOP=$(openssl rand -hex 16)
@@ -78,10 +88,17 @@ PROGRESS=$!
 bash "$DIR/monitor_resources.sh" "$REVIEW" 60 &
 MONITOR=$!
 wait "$REVIEW" || STATUS=$?
+trap - EXIT INT TERM
 wait "$PROGRESS" "$MONITOR" || true
 rm -f "$INITIAL_AUTH"
 echo "::$STOP::"
-if [ "$STATUS" -eq 124 ] || [ "$STATUS" -eq 137 ]; then
+if [ -f "$OOM_FILE" ]; then
+  rm -f "$AUTH" "$HISTORY"
+  echo "memory_limit_exceeded=true" >>"$GITHUB_OUTPUT"
+  echo "::error::AI review exceeded its memory limit. Request another review."
+  exit 1
+fi
+if [ "$STATUS" -eq 124 ]; then
   echo "::warning::The review hit the $REVIEW_MINUTES-minute limit"
 fi
 

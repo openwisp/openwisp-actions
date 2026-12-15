@@ -178,15 +178,16 @@ def test_unusable_ci_finishes_without_approval(api, run):
 
 
 @pytest.mark.parametrize(
-    "event,conclusion",
+    "event,conclusion,oom",
     [
-        ("approve", "success"),
-        ("request-changes", "failure"),
-        ("comment", "neutral"),
-        ("", "neutral"),
+        ("approve", "success", False),
+        ("request-changes", "failure", False),
+        ("comment", "neutral", False),
+        ("", "neutral", False),
+        ("", "neutral", True),
     ],
 )
-def test_script_reports_published_verdict(tmp_path, event, conclusion):
+def test_script_reports_review_outcome(tmp_path, event, conclusion, oom):
     gh = tmp_path / "gh"
     gh.write_text(
         "#!/usr/bin/env python3\nimport json, os, sys\n"
@@ -209,6 +210,7 @@ def test_script_reports_published_verdict(tmp_path, event, conclusion):
             "CHECK_RUN_ID": "55",
             "CHECK_STATUS": "completed",
             "REVIEW_EVENT": event,
+            "MEMORY_LIMIT_EXCEEDED": "true" if oom else "false",
             "RUN_URL": "https://github.com/run/1",
             "REVIEW_URL": "",
             "PAYLOAD": str(payload_path),
@@ -221,6 +223,8 @@ def test_script_reports_published_verdict(tmp_path, event, conclusion):
     payload = json.loads(payload_path.read_text())
     assert payload["status"] == "completed"
     assert payload["conclusion"] == conclusion
+    assert ("exceeded its memory limit" in payload["output"]["summary"]) is oom
+    assert ("exceeded its memory limit" in payload["output"]["title"]) is oom
 
 
 @pytest.mark.parametrize("event,conclusion", [("", "neutral"), ("approve", "success")])
@@ -574,3 +578,56 @@ def test_missing_checks_token_keeps_review_running(monkeypatch, tmp_path):
         coordinate_review.main()
     assert not gh.called
     assert "stage=review\n" in (tmp_path / "output").read_text()
+
+
+def test_finish_reports_memory_failure_in_comment_and_check(api):
+    api.comment.return_value = {
+        "id": 9,
+        "performed_via_github_app": {"id": 42},
+        "body": record_body(
+            {**request(), "state": "reviewing", "check_run_id": 55}, "Running"
+        ),
+    }
+    api.pull.return_value = {
+        "state": "open",
+        "head": {"sha": "a" * 40},
+        "base": {"ref": "master"},
+    }
+    with patch(
+        "report_review_status.subprocess.check_output", return_value='{"id": 55}'
+    ) as gh:
+        finish(
+            api,
+            42,
+            1,
+            9,
+            "skipped",
+            run_url="https://github.com/run/1",
+            memory_limit_exceeded=True,
+        )
+    message = "exceeded its memory limit. Request another review."
+    assert message in api.update.call_args.args[1]
+    payload = json.loads(gh.call_args.kwargs["input"])
+    assert message in payload["output"]["summary"]
+    assert payload["output"]["title"] == "AI review exceeded its memory limit."
+    assert payload["conclusion"] == "neutral"
+
+
+def test_workflow_passes_memory_failure_to_both_completion_jobs():
+    workflow = SCRIPTS.parents[2] / "workflows" / "reusable-bot-ai-review.yml"
+    jobs = yaml.safe_load(workflow.read_text())["jobs"]
+    review = jobs["review"]
+    run = next(step for step in review["steps"] if step["name"] == "Run review")
+    assert review["outputs"]["memory_limit_exceeded"] == (
+        f"${{{{ steps.{run['id']}.outputs.memory_limit_exceeded }}}}"
+    )
+    for job, step in (
+        ("finish-ci-request", "Finish request"),
+        ("finish-review-check", "Complete check from published verdict"),
+    ):
+        completion = next(
+            item for item in jobs[job]["steps"] if item.get("name") == step
+        )
+        assert completion["env"]["MEMORY_LIMIT_EXCEEDED"] == (
+            "${{ needs.review.outputs.memory_limit_exceeded }}"
+        )

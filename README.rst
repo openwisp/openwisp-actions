@@ -710,6 +710,11 @@ largest processes, along with disk space and process count. Process names
 are restricted to an allowlist and command lines are not logged. Other
 names appear as ``other``, so the log may not identify every process.
 
+OpenCode and the commands it launches share a limit of 75% of the memory
+available when the review starts. If these processes exceed that limit and
+are killed, the bot reports it in the PR check and, for CI-aware reviews,
+in its request comment. You can request the review again.
+
 Development
 ===========
 

@@ -9,6 +9,7 @@ import subprocess
 from urllib.parse import urlencode
 
 from ci_results import AmbiguousCIError, classify, gh, select_run
+from report_review_status import MEMORY_LIMIT_MESSAGE, MEMORY_LIMIT_TITLE
 from report_review_status import update as update_check_run
 
 # Do not pass the signing key to gh or other child processes.
@@ -264,6 +265,7 @@ def finish(
     setup_failed=False,
     run_url="",
     review_event="",
+    memory_limit_exceeded=False,
 ):
     comment = api.comment(comment_id)
     request = parse_record(comment, app_id)
@@ -272,6 +274,7 @@ def finish(
     pr = api.pull(pr_number)
     request["state"] = "done"
     request["review_url"] = run_url
+    title = ""
     # A published approval can trigger auto-merge before this cleanup runs.
     # Report that verdict on the reviewed commit even if the PR has since changed.
     if review_url:
@@ -288,11 +291,14 @@ def finish(
             f"review could not install the CI dependencies ([run]({run_url})). "
             "Check the installer log before requesting another review."
         )
+    elif memory_limit_exceeded:
+        title = MEMORY_LIMIT_TITLE
+        update = f"{MEMORY_LIMIT_MESSAGE} [View workflow run]({run_url})."
     else:
         update = f"review did not complete ([run]({run_url})). Request another review."
     waiting = request.get("waiting_message")
     message = f"{waiting}\n\nUpdate: {update}" if waiting else f"Update: {update}"
-    save_request_comment(api, comment_id, request, message)
+    save_request_comment(api, comment_id, request, message, title)
 
 
 def is_current(pr, request):

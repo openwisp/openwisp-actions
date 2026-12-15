@@ -33,7 +33,8 @@ case "$*" in
   *"--jq .state"*) echo "${REMOTE_STATE:-open}" ;;
   *"--jq .base.ref"*) echo "${REMOTE_BASE:-master}" ;;
   *"issues/comments/9 --jq .user.id"*) echo 42 ;;
-  *"/dismissals"*) if [ "${FAIL_DISMISS:-}" = 1 ]; then echo 'dismissal denied' >&2; exit 1; fi ;;
+  *"/dismissals"*)
+    if [ "${FAIL_DISMISS:-}" = 1 ]; then echo "$DISMISS_ERROR" >&2; exit 1; fi ;;
   "api --paginate "*) if [ "${FAIL_LIST:-}" = 1 ]; then exit 1; fi; cat "$STATE/reviews.json" ;;
   "api -X POST "*)
     cat >"$STATE/request.json"
@@ -113,6 +114,7 @@ def publish(
     fail_followup=False,
     extra_reviews=(),
     missing_review_id=False,
+    dismiss_error="gh: dismissal denied (HTTP 403)",
 ):
     with tempfile.TemporaryDirectory() as state:
         for name, content in (("gh", FAKE_GH), ("git", FAKE_TOOL)):
@@ -150,6 +152,7 @@ def publish(
             "CI_STANDARD_MISSING": ci_standard_missing,
             "FAIL_PUSH": str(int(fail_push)),
             "FAIL_DISMISS": str(int(fail_dismiss)),
+            "DISMISS_ERROR": dismiss_error,
             "FAIL_LIST": str(int(fail_list)),
             "FAIL_POST": str(int(fail_push)),
             "FAIL_LARGE": str(int(fail_large)),
@@ -169,6 +172,7 @@ def publish(
                 b"Published the review, but could not dismiss earlier review 1"
                 in result.stdout
             )
+            assert dismiss_error.encode() in result.stderr
         if fail_list:
             assert (
                 b"Published the review, but could not list earlier reviews"
@@ -536,6 +540,42 @@ class TestPublish(unittest.TestCase):
         self.assertTrue(
             any(line.startswith("notice ") and "earlier" in line for line in log)
         )
+
+    def test_dismissal_warning_links_review_and_reports_http_status(self):
+        log, _ = publish(APPROVED, comments=(), fail_dismiss=True)
+        notice = next(line for line in log if line.startswith("notice "))
+        self.assertNotIn("dismissal denied", notice)
+        self.assertIn(
+            "https://github.com/openwisp/repo/pull/1#pullrequestreview-1", notice
+        )
+        self.assertIn("HTTP 403", notice)
+        self.assertIn(
+            "[GitHub Actions logs](https://github.com/openwisp/repo/actions/runs/123)",
+            notice,
+        )
+
+    def test_dismissal_warning_links_all_failed_reviews(self):
+        extra_review = {
+            "id": 2,
+            "user": {"type": "Bot", "login": "openwisp-companion[bot]"},
+            "body": "AI review of another commit",
+            "state": "CHANGES_REQUESTED",
+        }
+        log, _ = publish(
+            APPROVED, comments=(), fail_dismiss=True, extra_reviews=(extra_review,)
+        )
+        notice = next(line for line in log if line.startswith("notice "))
+        for review_id in (1, 2):
+            self.assertIn(f"/pull/1#pullrequestreview-{review_id}", notice)
+
+    def test_dismissal_warning_without_http_status(self):
+        log, _ = publish(
+            APPROVED, comments=(), fail_dismiss=True, dismiss_error="network failure"
+        )
+        notice = next(line for line in log if line.startswith("notice "))
+        self.assertIn("/pull/1#pullrequestreview-1", notice)
+        self.assertNotIn("HTTP ", notice)
+        self.assertNotIn("network failure", notice)
 
 
 if __name__ == "__main__":

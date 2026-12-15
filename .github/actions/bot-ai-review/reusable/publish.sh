@@ -177,9 +177,19 @@ elif gh api --paginate "repos/$REPOSITORY/pulls/$PR_NUMBER/reviews" |
     | select(.state == "CHANGES_REQUESTED") | .id' >"$REVIEW_IDS"; then
   while read -r REVIEW_ID; do
     if ! gh api -X PUT "repos/$REPOSITORY/pulls/$PR_NUMBER/reviews/$REVIEW_ID/dismissals" \
-      -f message="Superseded by a newer AI $STAGE." -f event=DISMISS --silent; then
+      -f message="Superseded by a newer AI $STAGE." -f event=DISMISS --silent 2>"$ERROR"; then
+      # Log the error returned by the GitHub CLI.
+      cat "$ERROR" >&2
       echo "::warning::Published the review, but could not dismiss earlier review $REVIEW_ID"
-      NOTICE+=" Earlier review $REVIEW_ID could not be dismissed."
+      # Include only the HTTP status in the PR comment.
+      HTTP_STATUS=$(grep -oE 'HTTP [0-9]{3}' "$ERROR" | head -n 1) || true
+      REVIEW_LINK="${GITHUB_SERVER_URL:-https://github.com}/$REPOSITORY/pull/$PR_NUMBER"
+      REVIEW_LINK+="#pullrequestreview-$REVIEW_ID"
+      NOTICE+=" Earlier review $REVIEW_ID ($REVIEW_LINK) could not be dismissed"
+      if [ -n "$HTTP_STATUS" ]; then
+        NOTICE+=" ($HTTP_STATUS)"
+      fi
+      NOTICE+="."
     fi
   done <"$REVIEW_IDS"
 else
@@ -189,6 +199,10 @@ fi
 if [ -n "$NOTICE" ]; then
   NOTICE="The AI $STAGE was published, but superseded change requests may still be active.$NOTICE"
   NOTICE+=" Please check earlier Companion reviews and dismiss superseded requests if appropriate."
+  if [ -n "${GITHUB_RUN_ID:-}" ]; then
+    LOGS_URL="${GITHUB_SERVER_URL:-https://github.com}/$REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+    NOTICE+=" Find more information in the [GitHub Actions logs]($LOGS_URL)."
+  fi
   if ! jq -n --arg body "$NOTICE" --arg commit "$HEAD_SHA" \
     '{body: $body, commit_id: $commit, event: "COMMENT"}' |
     gh api -X POST "repos/$REPOSITORY/pulls/$PR_NUMBER/reviews" --input - --silent; then

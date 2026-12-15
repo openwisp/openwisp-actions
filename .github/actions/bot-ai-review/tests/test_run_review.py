@@ -616,7 +616,7 @@ class TestRunReview(unittest.TestCase):
             marker = os.path.join(root, "oom")
             for size, oom in ((1, False), (192, True)):
                 with self.subTest(oom=oom):
-                    parent_finished = os.path.join(root, "parent-finished")
+                    parent_finished = os.path.join(root, f"parent-finished-{size}")
                     # Run with a 64 MiB limit. A 1 MiB allocation leaves room for
                     # Python itself; 192 MiB clearly exceeds the limit.
                     # The markers show whether the limit was hit and the parent survived.

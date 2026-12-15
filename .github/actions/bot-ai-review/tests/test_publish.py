@@ -170,6 +170,7 @@ def publish(
                 b"Published the review, but could not dismiss earlier review 1"
                 in result.stdout
             )
+            assert b"gh: dismissal denied (HTTP 403)" in result.stderr
         if fail_list:
             assert (
                 b"Published the review, but could not list earlier reviews"
@@ -541,6 +542,7 @@ class TestPublish(unittest.TestCase):
     def test_dismissal_warning_links_review_and_reports_http_status(self):
         log, _ = publish(APPROVED, comments=(), fail_dismiss=True)
         notice = next(line for line in log if line.startswith("notice "))
+        self.assertNotIn("dismissal denied", notice)
         self.assertIn(
             "https://github.com/openwisp/repo/pull/1#pullrequestreview-1", notice
         )

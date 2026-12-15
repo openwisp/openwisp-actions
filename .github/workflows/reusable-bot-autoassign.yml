@@ -29,7 +29,7 @@ on:
         description: "Comma-separated GitHub usernames exempt from external PR validation"
     secrets:
       OPENWISP_BOT_APP_ID:
-        required: false
+        required: true
       OPENWISP_BOT_PRIVATE_KEY:
         required: true
 
@@ -85,7 +85,7 @@ jobs:
         id: write-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         with:
-          client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
+          client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID || secrets.OPENWISP_BOT_APP_ID }}
           private-key: ${{ secrets.OPENWISP_BOT_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
@@ -115,7 +115,7 @@ jobs:
         id: validation-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
+          client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID || secrets.OPENWISP_BOT_APP_ID }}
           private-key: ${{ secrets.OPENWISP_BOT_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ env.PUBLIC_VALIDATION_REPOSITORIES }}

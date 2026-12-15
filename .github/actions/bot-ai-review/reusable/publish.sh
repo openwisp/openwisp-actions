@@ -200,7 +200,8 @@ if [ -n "$NOTICE" ]; then
   NOTICE="The AI $STAGE was published, but superseded change requests may still be active.$NOTICE"
   NOTICE+=" Please check earlier Companion reviews and dismiss superseded requests if appropriate."
   if [ -n "${GITHUB_RUN_ID:-}" ]; then
-    NOTICE+=" Details: ${GITHUB_SERVER_URL:-https://github.com}/$REPOSITORY/actions/runs/$GITHUB_RUN_ID."
+    LOGS_URL="${GITHUB_SERVER_URL:-https://github.com}/$REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+    NOTICE+=" Find more information in the [GitHub Actions logs]($LOGS_URL)."
   fi
   if ! jq -n --arg body "$NOTICE" --arg commit "$HEAD_SHA" \
     '{body: $body, commit_id: $commit, event: "COMMENT"}' |

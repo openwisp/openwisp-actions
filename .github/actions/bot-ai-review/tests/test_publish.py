@@ -549,7 +549,10 @@ class TestPublish(unittest.TestCase):
             "https://github.com/openwisp/repo/pull/1#pullrequestreview-1", notice
         )
         self.assertIn("HTTP 403", notice)
-        self.assertIn("https://github.com/openwisp/repo/actions/runs/123", notice)
+        self.assertIn(
+            "[GitHub Actions logs](https://github.com/openwisp/repo/actions/runs/123)",
+            notice,
+        )
 
     def test_dismissal_warning_links_all_failed_reviews(self):
         extra_review = {

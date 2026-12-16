@@ -19,8 +19,10 @@ case "$1" in
   api)
     if [[ "$*" == *"session.message.get"* && "$*" == *"--standalone"* ]]; then
       [ "$SESSION_STATUS" -eq 0 ] || exit "$SESSION_STATUS"
-      jq -nc --arg text "$CANONICAL_TEXT" --arg id "$CANONICAL_MESSAGE_ID" \
-        '{data: {id: $id, type: "assistant", content: [{type: "text", text: $text}]}}'
+      [[ " $* " == *" --param sessionID=$EXPECTED_SESSION "* ]]
+      [[ " $* " == *" --param messageID=$CANONICAL_MESSAGE_ID "* ]]
+      jq -nc --argjson parts "$CANONICAL_PARTS" --arg id "$CANONICAL_MESSAGE_ID" \
+        '{data: {id: $id, type: "assistant", content: $parts}}'
       exit 0
     fi
     [[ "$*" == *"--server http://127.0.0.1:12345"* ]]

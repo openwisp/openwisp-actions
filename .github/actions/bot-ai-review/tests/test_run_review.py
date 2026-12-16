@@ -130,6 +130,8 @@ class TestRunReview(unittest.TestCase):
         large_file=None,
         canonical_text=None,
         session_status=0,
+        expected_session="ses_test",
+        canonical_parts=None,
     ):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -201,7 +203,12 @@ class TestRunReview(unittest.TestCase):
             "IGNORE_CONFIG": "1" if ignore_config else "",
             "STAGE": stage,
             "EVENT": "\n".join(map(json.dumps, events)),
-            "CANONICAL_TEXT": canonical_text,
+            "CANONICAL_PARTS": json.dumps(
+                canonical_parts
+                if canonical_parts is not None
+                else [{"type": "text", "text": canonical_text}]
+            ),
+            "EXPECTED_SESSION": expected_session,
             "SESSION_STATUS": str(session_status),
             "CANONICAL_MESSAGE_ID": next(
                 (
@@ -862,6 +869,36 @@ class TestRunReview(unittest.TestCase):
     def test_session_recovery_failure_cannot_publish_partial_answer(self):
         event = {"type": "text", "part": {"text": "partial"}}
         root, result = self.run_review(event, session_status=1)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"Could not recover the final answer", result.stdout)
+        self.assertFalse(Path(root, "findings.json").exists())
+
+    def test_session_recovery_uses_the_final_session_and_last_text_part(self):
+        events = [
+            {
+                "type": "text",
+                "sessionID": "ses_old",
+                "part": {"messageID": "msg_old", "text": "old"},
+            },
+            {
+                "type": "text",
+                "sessionID": "ses_final",
+                "part": {"messageID": "msg_final", "text": "answer"},
+            },
+        ]
+        parts = [
+            {"type": "text", "text": "Earlier progress"},
+            {"type": "text", "text": "The answer"},
+        ]
+        root, result = self.run_review(
+            events, expected_session="ses_final", canonical_parts=parts
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(Path(root, "output.txt").read_text(), "The answer")
+
+    def test_session_recovery_rejects_the_wrong_session(self):
+        event = {"type": "text", "sessionID": "ses_wrong", "part": {"text": "partial"}}
+        root, result = self.run_review(event, expected_session="ses_expected")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(b"Could not recover the final answer", result.stdout)
         self.assertFalse(Path(root, "findings.json").exists())

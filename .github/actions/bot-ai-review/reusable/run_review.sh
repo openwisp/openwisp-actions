@@ -163,6 +163,7 @@ if [ "$STATUS" -ne 0 ]; then
 fi
 # OpenCode can assign different IDs to live and reconciled fragments. Read the
 # completed message from the local session rather than guessing how to join them.
+# Earlier text parts can be progress; the last completed text part is the answer.
 FINAL_IDS=$(jq -nc 'last(inputs | select(.type == "text") | [.sessionID, .part.messageID]) // []' "$EVENTS")
 if ! jq -e 'length == 2 and all(.[]; type == "string" and length > 0)' <<<"$FINAL_IDS" >/dev/null; then
   echo "::error::The model ended without an identifiable answer"

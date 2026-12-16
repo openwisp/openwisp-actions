@@ -23,7 +23,7 @@ Severity of line comments:
 - P2: exploitable with limited impact or under unusual conditions.
 - P3: hardening worth considering.
 
-Line comments must point to lines added or changed in the attached diff.
+Line comments must point to lines added or changed in the review diff.
 
 Reply with ONLY this JSON and nothing else:
 

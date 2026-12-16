@@ -331,7 +331,7 @@ class TestRunReview(unittest.TestCase):
             r"disk \d+ MiB free, \d+ processes$",
         )
 
-    def test_ci_results_are_attached_when_available(self):
+    def test_ci_results_are_available_when_present(self):
         event = {"type": "text", "part": {"text": "not JSON"}}
         root, result = self.run_review(event, ci_results=True)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -701,7 +701,9 @@ class TestRunReview(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         prompt = Path(root, "args").read_text()
         command = next(
-            line for line in prompt.splitlines() if line.startswith("python3 -c ")
+            line
+            for line in prompt.splitlines()
+            if line.startswith("python3 -c ") and "history.json" in line
         )
         args = shlex.split(command)
         data = Path(root, "data", "history.json").read_bytes()
@@ -735,3 +737,18 @@ class TestRunReview(unittest.TestCase):
                 self.assertEqual(rules["external_directory", path], "allow")
                 self.assertEqual(rules["edit", path], "deny")
         self.assertEqual(rules["external_directory", "*"], "deny")
+
+    def test_review_inputs_are_not_inlined_in_the_initial_prompt(self):
+        event = {"type": "text", "part": {"text": "answer"}}
+        root, result = self.run_review(event, guidance=True, ci_results=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        args = Path(root, "args").read_text().splitlines()
+        self.assertNotIn("--file", args)
+        for name in (
+            "pr.diff",
+            "guidance.md",
+            "context.json",
+            "history.json",
+            "ci-results.json",
+        ):
+            self.assertIn(f"{root}/data/{name}", "\n".join(args))

@@ -728,7 +728,7 @@ class TestRunReview(unittest.TestCase):
         }
         paths = (
             f"{root}/opencode-data/opencode/tool-output/*",
-            f"{os.environ['HOME']}/.cache/opencode/shell/*",
+            f"{root}/opencode-data/opencode/shell/*",
         )
         for path in paths:
             with self.subTest(path=path):

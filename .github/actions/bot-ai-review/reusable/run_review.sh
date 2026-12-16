@@ -29,7 +29,7 @@ CONFIG="$XDG_CONFIG_HOME/opencode/opencode.json"
 # not the adjacent credential database, and keep the output read-only.
 jq --arg env_files "${ALLOW_ENV_FILES:-false}" \
   --arg tool_output "$XDG_DATA_HOME/opencode/tool-output/*" \
-  --arg shell_output "$HOME/.cache/opencode/shell/*" '
+  --arg shell_output "$XDG_DATA_HOME/opencode/shell/*" '
   if $env_files == "true" then
     (.permissions[] | select(.action == "read" and
       (.resource == "*.env" or .resource == "*.env.*"))).effect = "allow"

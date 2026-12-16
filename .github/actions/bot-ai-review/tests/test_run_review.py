@@ -1,7 +1,9 @@
 """Test review inputs and incomplete model runs."""
 
+import ast
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -153,7 +155,7 @@ class TestRunReview(unittest.TestCase):
         for name in files:
             with open(os.path.join(root, "data", name), "w") as f:
                 if name == large_file:
-                    f.write("x" * (10 * 1024 * 1024 + 1))
+                    f.write("x" * (10 * 1024 * 1024 + 1) + "END")
                 else:
                     f.write("guidance")
         with open(os.path.join(root, "shared-guidance", "guidance.md"), "w") as f:
@@ -692,3 +694,25 @@ class TestRunReview(unittest.TestCase):
                 args = Path(root, "args").read_text()
                 self.assertNotIn(f"--file\n{root}/data/{name}\n", args)
                 self.assertIn(f"{root}/data/{name}", args)
+
+    def test_oversized_long_line_can_be_read_at_byte_offsets(self):
+        event = {"type": "text", "part": {"text": "answer"}}
+        root, result = self.run_review(event, large_file="history.json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        prompt = Path(root, "args").read_text()
+        command = next(
+            line for line in prompt.splitlines() if line.startswith("python3 -c ")
+        )
+        args = shlex.split(command)
+        data = Path(root, "data", "history.json").read_bytes()
+        for offset in (0, len(data) // 2, len(data) - 3, len(data)):
+            with self.subTest(offset=offset):
+                result = subprocess.run(
+                    [str(offset) if arg == "OFFSET" else arg for arg in args],
+                    capture_output=True,
+                    check=True,
+                )
+                self.assertEqual(
+                    ast.literal_eval(result.stdout.decode()),
+                    data[offset:][:4096],
+                )

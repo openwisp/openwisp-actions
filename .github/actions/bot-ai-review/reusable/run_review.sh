@@ -74,10 +74,16 @@ PROMPT=$("$DIR/build_prompt.sh" "$STAGE" "$REVIEW_MINUTES" \
   "$RUNNER_TEMP/shared-guidance/guidance.md")
 FILES=()
 for input in "${INPUTS[@]}"; do
-  # OpenCode v2 rejects files over 10 MiB. Keep them available for chunked
-  # reads rather than aborting before the model can assess the review.
+  # OpenCode rejects attachments over 10 MiB and its read tool truncates very
+  # long lines. Byte offsets let the reviewer inspect even a minified diff.
   if [ "$(wc -c <"$input")" -gt 10485760 ]; then
+    printf -v READ_COMMAND "python3 -c '%s' %q OFFSET" \
+      'import sys; f = open(sys.argv[1], "rb"); f.seek(int(sys.argv[2])); print(repr(f.read(4096)))' \
+      "$input"
     PROMPT+=$'\n'"The file $input is too large to attach. Read it in chunks."
+    PROMPT+=$'\n'"If a line is truncated, use the command below with a byte OFFSET."
+    PROMPT+=$'\n'"It returns up to 4096 bytes as a Python bytes literal; increase OFFSET to continue."
+    PROMPT+=$'\n'"$READ_COMMAND"
   else
     FILES+=(--file "$input")
   fi

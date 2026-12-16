@@ -158,10 +158,17 @@ if [ "$STATUS" -ne 0 ]; then
   echo "::error::The model run did not complete (exit status: $STATUS)"
   exit 1
 fi
-# Earlier text events can be progress updates, so the last text event is the answer.
-# Read events one at a time instead of loading the entire log into memory, which
-# can be large when the review runs many tools.
-jq -nr 'last(inputs | select(.type == "text") | .part.text) // ""' "$EVENTS" >"$OUTPUT"
+# Earlier text parts can be progress updates. OpenCode may emit the final part
+# in fragments, so identify it first, then stream and join only its fragments.
+FINAL_PART=$(jq -nc '[last(inputs | select(.type == "text") | .part) | .id, .messageID]' "$EVENTS")
+if jq -e '.[0] != null and .[1] != null' <<<"$FINAL_PART" >/dev/null; then
+  jq -jr --argjson final "$FINAL_PART" '
+    select(.type == "text" and .part.id == $final[0] and .part.messageID == $final[1]) |
+    .part.text // ""
+  ' "$EVENTS" >"$OUTPUT"
+else
+  jq -nr 'last(inputs | select(.type == "text") | .part.text) // ""' "$EVENTS" >"$OUTPUT"
+fi
 if ! [ -s "$OUTPUT" ] || ! grep -q '[^[:space:]]' "$OUTPUT"; then
   REASON=$(jq -nr 'last(inputs | select(.type == "step_finish") | .part.reason) // "none"' "$EVENTS")
   echo "::error::The model ended without an answer (finish reason: $REASON)"

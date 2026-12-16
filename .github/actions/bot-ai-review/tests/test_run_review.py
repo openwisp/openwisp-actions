@@ -752,3 +752,38 @@ class TestRunReview(unittest.TestCase):
             "ci-results.json",
         ):
             self.assertIn(f"{root}/data/{name}", "\n".join(args))
+
+    def test_reconciled_final_text_fragments_are_joined(self):
+        answer = json.dumps(
+            {
+                "verdict": "Looks good",
+                "title": "OK",
+                "summary": "Fine",
+                "comments": [],
+                "security_perimeter": "NO",
+            }
+        )
+        events = [
+            {
+                "type": "text",
+                "part": {"id": "earlier", "messageID": "m", "text": "progress"},
+            },
+            {
+                "type": "text",
+                "part": {"id": "final", "messageID": "m", "text": answer[:20]},
+            },
+            {
+                "type": "text",
+                "part": {"id": "other", "messageID": "m", "text": "other"},
+            },
+            {
+                "type": "text",
+                "part": {"id": "final", "messageID": "m", "text": answer[20:]},
+            },
+        ]
+        root, result = self.run_review(events, stage="review")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(Path(root, "output.txt").read_text(), answer)
+        self.assertEqual(
+            json.loads(Path(root, "findings.json").read_text())["verdict"], "Looks good"
+        )

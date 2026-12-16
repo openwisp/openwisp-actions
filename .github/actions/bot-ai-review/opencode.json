@@ -33,6 +33,7 @@
     { "action": "shell", "resource": "cd *", "effect": "allow" },
     { "action": "shell", "resource": "python *", "effect": "allow" },
     { "action": "shell", "resource": "python3 *", "effect": "allow" },
+    { "action": "shell", "resource": "/usr/bin/python3 -I -S -c *", "effect": "allow" },
     { "action": "shell", "resource": "pip install *", "effect": "allow" },
     { "action": "shell", "resource": "pip3 install *", "effect": "allow" },
     { "action": "shell", "resource": "pytest*", "effect": "allow" },

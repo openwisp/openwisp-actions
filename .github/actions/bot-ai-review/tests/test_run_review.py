@@ -731,9 +731,28 @@ class TestRunReview(unittest.TestCase):
         command = next(
             line
             for line in prompt.splitlines()
-            if line.startswith("python3 -c ") and "history.json" in line
+            if "history.json" in line and line.endswith(" OFFSET")
         )
         args = shlex.split(command)
+        self.assertEqual(args[:4], ["/usr/bin/python3", "-I", "-S", "-c"])
+        config = json.loads(Path(root, "config.json").read_text())
+        self.assertIn(
+            {
+                "action": "shell",
+                "resource": "/usr/bin/python3 -I -S -c *",
+                "effect": "allow",
+            },
+            config["permissions"],
+        )
+        fake_python = Path(root, "bin", "python3")
+        fake_python.write_text("#!/bin/sh\nprintf tampered\n")
+        fake_python.chmod(0o755)
+        Path(root, "pr", "sitecustomize.py").write_text("print('tampered')\n")
+        env = {
+            **os.environ,
+            "PATH": f"{root}/bin:{os.environ['PATH']}",
+            "PYTHONPATH": f"{root}/pr",
+        }
         data = Path(root, "data", "history.json").read_bytes()
         for offset in (0, len(data) // 2, len(data) - 3, len(data)):
             with self.subTest(offset=offset):
@@ -741,6 +760,7 @@ class TestRunReview(unittest.TestCase):
                     [str(offset) if arg == "OFFSET" else arg for arg in args],
                     capture_output=True,
                     check=True,
+                    env=env,
                 )
                 self.assertEqual(
                     ast.literal_eval(result.stdout.decode()),

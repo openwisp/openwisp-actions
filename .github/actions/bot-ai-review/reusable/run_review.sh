@@ -85,10 +85,10 @@ PROMPT=$("$DIR/build_prompt.sh" "$STAGE" "$REVIEW_MINUTES" \
 PROMPT+=$'\n'"Read each review input from its path:"
 for input in "${INPUTS[@]}"; do
   PROMPT+=$'\n'"$input"
-  # OpenCode's read tool truncates very long lines. Byte offsets let the
-  # reviewer inspect even a minified diff.
+  # OpenCode's read tool truncates very long lines. Use the isolated system
+  # interpreter so the PR cannot alter the bytes returned by its virtualenv.
   if [ "$(wc -c <"$input")" -gt 51200 ]; then
-    printf -v READ_COMMAND "python3 -c '%s' %q OFFSET" \
+    printf -v READ_COMMAND "/usr/bin/python3 -I -S -c '%s' %q OFFSET" \
       'import sys; f = open(sys.argv[1], "rb"); f.seek(int(sys.argv[2])); print(repr(f.read(4096)))' \
       "$input"
     PROMPT+=$'\n'"If a line is truncated, use the command below with a byte OFFSET."

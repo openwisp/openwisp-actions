@@ -25,13 +25,21 @@ cleanup() {
 trap cleanup EXIT
 install -d -m 700 "$XDG_DATA_HOME" "$XDG_CONFIG_HOME/opencode"
 CONFIG="$XDG_CONFIG_HOME/opencode/opencode.json"
-if [ "${ALLOW_ENV_FILES:-false}" = true ]; then
-  # Only allowlisted repositories commit non-secret .env defaults.
-  jq '(.permissions[] | select(.action == "read" and
-    (.resource == "*.env" or .resource == "*.env.*"))).effect = "allow"' "$DIR/../opencode.json" >"$CONFIG"
-else
-  cp "$DIR/../opencode.json" "$CONFIG"
-fi
+# Retained output lives outside the review tree. Allow only those directories,
+# not the adjacent credential database, and keep the output read-only.
+jq --arg env_files "${ALLOW_ENV_FILES:-false}" \
+  --arg tool_output "$XDG_DATA_HOME/opencode/tool-output/*" \
+  --arg shell_output "$HOME/.cache/opencode/shell/*" '
+  if $env_files == "true" then
+    (.permissions[] | select(.action == "read" and
+      (.resource == "*.env" or .resource == "*.env.*"))).effect = "allow"
+  else . end |
+  .permissions += [
+    {action: "external_directory", resource: $tool_output, effect: "allow"},
+    {action: "edit", resource: $tool_output, effect: "deny"},
+    {action: "external_directory", resource: $shell_output, effect: "allow"},
+    {action: "edit", resource: $shell_output, effect: "deny"}
+  ]' "$DIR/../opencode.json" >"$CONFIG"
 
 # OpenCode v2 uses the current directory for both API queries and the review session.
 cd "$PR_DIR"

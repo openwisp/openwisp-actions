@@ -716,3 +716,22 @@ class TestRunReview(unittest.TestCase):
                     ast.literal_eval(result.stdout.decode()),
                     data[offset:][:4096],
                 )
+
+    def test_retained_tool_outputs_are_readable_but_not_editable(self):
+        event = {"type": "text", "part": {"text": "answer"}}
+        root, result = self.run_review(event)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        config = json.loads(Path(root, "config.json").read_text())
+        rules = {
+            (rule["action"], rule["resource"]): rule["effect"]
+            for rule in config["permissions"]
+        }
+        paths = (
+            f"{root}/opencode-data/opencode/tool-output/*",
+            f"{os.environ['HOME']}/.cache/opencode/shell/*",
+        )
+        for path in paths:
+            with self.subTest(path=path):
+                self.assertEqual(rules["external_directory", path], "allow")
+                self.assertEqual(rules["edit", path], "deny")
+        self.assertEqual(rules["external_directory", "*"], "deny")

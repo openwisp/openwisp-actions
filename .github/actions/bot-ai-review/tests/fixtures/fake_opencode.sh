@@ -17,6 +17,12 @@ case "$1" in
     touch "$RUNNER_TEMP/catalog-ready"
     exit 0 ;;
   api)
+    if [[ "$*" == *"session.message.get"* && "$*" == *"--standalone"* ]]; then
+      [ "$SESSION_STATUS" -eq 0 ] || exit "$SESSION_STATUS"
+      jq -nc --arg text "$CANONICAL_TEXT" --arg id "$CANONICAL_MESSAGE_ID" \
+        '{data: {id: $id, type: "assistant", content: [{type: "text", text: $text}]}}'
+      exit 0
+    fi
     [[ "$*" == *"--server http://127.0.0.1:12345"* ]]
     # A cold location returns empty catalogs until its first activation.
     if [ ! -f "$RUNNER_TEMP/catalog-ready" ]; then echo '{"data":[]}'; exit 0; fi

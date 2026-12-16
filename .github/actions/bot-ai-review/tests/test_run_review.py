@@ -40,7 +40,8 @@ class TestRunReview(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(os.path.exists(os.path.join(root, "findings.json")))
         with open(os.path.join(root, "events.jsonl")) as f:
-            self.assertEqual(json.load(f), event)
+            actual = json.load(f)
+            self.assertEqual(actual["part"]["text"], event["part"]["text"])
         self.assertIn(b"The model run did not complete (exit status: 1)", result.stdout)
 
     def test_final_review_receives_base_branch_guidance(self):
@@ -127,6 +128,8 @@ class TestRunReview(unittest.TestCase):
         stage="final-review",
         ignore_config=False,
         large_file=None,
+        canonical_text=None,
+        session_status=0,
     ):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -172,6 +175,18 @@ class TestRunReview(unittest.TestCase):
             with open(grep, "w") as f:
                 f.write(grep_script)
             os.chmod(grep, 0o755)
+        events = event if isinstance(event, list) else [event]
+        events = [json.loads(json.dumps(item)) for item in events]
+        for item in events:
+            item.setdefault("sessionID", "ses_test")
+            if item.get("type") == "text":
+                item["part"].setdefault("id", "prt_test")
+                item["part"].setdefault("messageID", "msg_test")
+        if canonical_text is None:
+            texts = [
+                item["part"]["text"] for item in events if item.get("type") == "text"
+            ]
+            canonical_text = texts[-1] if texts else ""
         env = {
             **os.environ,
             "PATH": f"{root}/bin:{os.environ['PATH']}",
@@ -185,10 +200,16 @@ class TestRunReview(unittest.TestCase):
             "SKILLS": json.dumps({"data": skills or []}),
             "IGNORE_CONFIG": "1" if ignore_config else "",
             "STAGE": stage,
-            "EVENT": (
-                "\n".join(map(json.dumps, event))
-                if isinstance(event, list)
-                else json.dumps(event)
+            "EVENT": "\n".join(map(json.dumps, events)),
+            "CANONICAL_TEXT": canonical_text,
+            "SESSION_STATUS": str(session_status),
+            "CANONICAL_MESSAGE_ID": next(
+                (
+                    item["part"]["messageID"]
+                    for item in reversed(events)
+                    if item.get("type") == "text"
+                ),
+                "",
             ),
             "MODEL_STATUS": str(status),
             "WAIT_FILE": wait_file or "",
@@ -629,7 +650,7 @@ class TestRunReview(unittest.TestCase):
                     f"{root}/data/guidance.md" in args, stage != "security-review"
                 )
                 self.assertFalse(Path(root, "imported").exists())
-                self.assertEqual(Path(root, "output.txt").read_text(), "final answer\n")
+                self.assertEqual(Path(root, "output.txt").read_text(), "final answer")
                 self.assertIn(
                     b"Step: stop, output tokens: 8, reasoning tokens: 1", result.stdout
                 )
@@ -781,9 +802,66 @@ class TestRunReview(unittest.TestCase):
                 "part": {"id": "final", "messageID": "m", "text": answer[20:]},
             },
         ]
-        root, result = self.run_review(events, stage="review")
+        root, result = self.run_review(events, stage="review", canonical_text=answer)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(Path(root, "output.txt").read_text(), answer)
         self.assertEqual(
             json.loads(Path(root, "findings.json").read_text())["verdict"], "Looks good"
         )
+
+    def test_reconciled_final_text_with_projected_id(self):
+        answer = json.dumps(
+            {
+                "verdict": "Looks good",
+                "title": "OK",
+                "summary": "Fine",
+                "comments": [],
+                "security_perimeter": "NO",
+            }
+        )
+        events = [
+            {
+                "type": "text",
+                "part": {"id": "prt_live", "messageID": "msg_1", "text": answer[:20]},
+            },
+            {
+                "type": "text",
+                "part": {
+                    "id": "prt_1_text-0",
+                    "messageID": "msg_1",
+                    "text": answer[20:],
+                },
+            },
+        ]
+        root, result = self.run_review(events, stage="review", canonical_text=answer)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(Path(root, "output.txt").read_text(), answer)
+        self.assertEqual(
+            json.loads(Path(root, "findings.json").read_text())["verdict"], "Looks good"
+        )
+
+    def test_reconstructed_answer_is_checked_for_split_credentials(self):
+        events = [
+            {
+                "type": "text",
+                "part": {"id": "prt_live", "messageID": "msg_1", "text": "access-"},
+            },
+            {
+                "type": "text",
+                "part": {"id": "prt_1_text-0", "messageID": "msg_1", "text": "secret"},
+            },
+        ]
+        root, result = self.run_review(
+            events, auth={"access": "access-secret"}, canonical_text="access-secret"
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"The model output contains a credential", result.stdout)
+        self.assertNotIn(b"access-secret", result.stdout)
+        self.assertFalse(Path(root, "findings.json").exists())
+
+    def test_session_recovery_failure_cannot_publish_partial_answer(self):
+        event = {"type": "text", "part": {"text": "partial"}}
+        root, result = self.run_review(event, session_status=1)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"Could not recover the final answer", result.stdout)
+        self.assertFalse(Path(root, "findings.json").exists())

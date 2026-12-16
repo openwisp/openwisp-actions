@@ -136,16 +136,19 @@ fi
 
 # Pass tokens through stdin so sandbox processes cannot read them in the process list.
 # Drop empty lines, which would match any output.
-if printf '%s\n' "$TOKENS" | sed '/^$/d' | grep -qF -f - "$EVENTS"; then
-  echo "::error::The model output contains a credential"
-  exit 1
-else
-  SCAN_STATUS=$?
-  if [ "$SCAN_STATUS" -ne 1 ]; then
-    echo "::error::Could not check model output for credentials"
+check_credentials() {
+  if printf '%s\n' "$TOKENS" | sed '/^$/d' | grep -qF -f - "$1"; then
+    echo "::error::The model output contains a credential"
     exit 1
+  else
+    SCAN_STATUS=$?
+    if [ "$SCAN_STATUS" -ne 1 ]; then
+      echo "::error::Could not check model output for credentials"
+      exit 1
+    fi
   fi
-fi
+}
+check_credentials "$EVENTS"
 
 # Disable GitHub workflow commands while printing untrusted model output.
 echo "::stop-commands::$STOP"
@@ -158,17 +161,31 @@ if [ "$STATUS" -ne 0 ]; then
   echo "::error::The model run did not complete (exit status: $STATUS)"
   exit 1
 fi
-# Earlier text parts can be progress updates. OpenCode may emit the final part
-# in fragments, so identify it first, then stream and join only its fragments.
-FINAL_PART=$(jq -nc '[last(inputs | select(.type == "text") | .part) | .id, .messageID]' "$EVENTS")
-if jq -e '.[0] != null and .[1] != null' <<<"$FINAL_PART" >/dev/null; then
-  jq -jr --argjson final "$FINAL_PART" '
-    select(.type == "text" and .part.id == $final[0] and .part.messageID == $final[1]) |
-    .part.text // ""
-  ' "$EVENTS" >"$OUTPUT"
-else
-  jq -nr 'last(inputs | select(.type == "text") | .part.text) // ""' "$EVENTS" >"$OUTPUT"
+# OpenCode can assign different IDs to live and reconciled fragments. Read the
+# completed message from the local session rather than guessing how to join them.
+FINAL_IDS=$(jq -nc 'last(inputs | select(.type == "text") | [.sessionID, .part.messageID]) // []' "$EVENTS")
+if ! jq -e 'length == 2 and all(.[]; type == "string" and length > 0)' <<<"$FINAL_IDS" >/dev/null; then
+  echo "::error::The model ended without an identifiable answer"
+  exit 1
 fi
+SESSION_ID=$(jq -r '.[0]' <<<"$FINAL_IDS")
+MESSAGE_ID=$(jq -r '.[1]' <<<"$FINAL_IDS")
+# Session responses can contain large tool results. Limit both the API server
+# and JSON parsing so recovering an answer cannot exhaust the runner.
+if ! bash "$DIR/limit_memory_usage.sh" "$MEMORY_LIMIT" "$OOM_FILE" \
+  timeout --kill-after=5s 60s bash -o pipefail -c '
+    opencode api --standalone session.message.get --param "sessionID=$1" --param "messageID=$2" |
+      jq -jer --arg id "$2" '"'"'
+        select(.data.id == $id and .data.type == "assistant") |
+        last(.data.content[] | select(.type == "text") | .text) // empty
+      '"'"'
+  ' _ "$SESSION_ID" "$MESSAGE_ID" >"$OUTPUT"; then
+  if [ -f "$OOM_FILE" ]; then echo "memory_limit_exceeded=true" >>"$GITHUB_OUTPUT"; fi
+  echo "::error::Could not recover the final answer from the OpenCode session"
+  exit 1
+fi
+# A credential can be split across live events but present in the full answer.
+check_credentials "$OUTPUT"
 if ! [ -s "$OUTPUT" ] || ! grep -q '[^[:space:]]' "$OUTPUT"; then
   REASON=$(jq -nr 'last(inputs | select(.type == "step_finish") | .part.reason) // "none"' "$EVENTS")
   echo "::error::The model ended without an answer (finish reason: $REASON)"

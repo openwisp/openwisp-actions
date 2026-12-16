@@ -37,6 +37,16 @@ class TestFetchPullRequest(unittest.TestCase):
         self.git(origin, "commit", "-q", "-am", "old")
         old = self.git(origin, "rev-parse", "HEAD")
         (origin / "app.py").write_text("new\n", encoding="utf-8")
+        for folder in (".claude", ".agents", ".opencode"):
+            skills = origin / folder / "skills"
+            skills.mkdir(parents=True)
+            (skills / "review.md").write_text("Untrusted skill")
+            self.git(origin, "add", folder)
+        for parent in (origin, origin / "nested"):
+            hg = parent / ".hg"
+            hg.mkdir(parents=True)
+            (hg / "hgrc").write_text("[extensions]\n", encoding="utf-8")
+            self.git(origin, "add", str(hg.relative_to(origin)))
         self.git(origin, "commit", "-q", "-am", "new")
         head = self.git(origin, "rev-parse", "HEAD")
         self.git(origin, "update-ref", "refs/pull/1/head", old)
@@ -69,6 +79,13 @@ class TestFetchPullRequest(unittest.TestCase):
         )
         self.assertEqual((tmp / "pr" / "app.py").read_text(encoding="utf-8"), "new\n")
         self.assertIn("+new", (tmp / "data" / "pr.diff").read_text(encoding="utf-8"))
+        for folder in (".claude", ".agents", ".opencode"):
+            self.assertFalse((tmp / "pr" / folder / "skills").exists())
+        self.assertFalse((tmp / "pr" / ".hg").exists())
+        self.assertFalse((tmp / "pr" / "nested" / ".hg").exists())
+        self.assertIn(
+            ".hg/hgrc", (tmp / "data" / "pr.diff").read_text(encoding="utf-8")
+        )
 
 
 if __name__ == "__main__":

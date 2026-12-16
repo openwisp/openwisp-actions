@@ -24,7 +24,7 @@ Goal: do the final review of the pull request before merge.
    - Never add line comments for declined findings. Treat a declined
      finding as outstanding again only if a later change makes it worse.
 3. Look for new critical issues or regressions in the current diff,
-   including significant violations of the attached repository rules.
+   including significant violations of the repository rules in the review guidance.
    This is a final sanity check: do not make or reopen design decisions.
    If a previously requested maintainer decision remains unresolved,
    report it as outstanding rather than choosing on their behalf.
@@ -51,7 +51,7 @@ Severity of line comments:
   maintainability problems.
 - P3: worth considering: smaller maintainability improvements.
 
-Line comments must point to lines added or changed in the attached diff.
+Line comments must point to lines added or changed in the review diff.
 
 Reply with ONLY this JSON and nothing else:
 

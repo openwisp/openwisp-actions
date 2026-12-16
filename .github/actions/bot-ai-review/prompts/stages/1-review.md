@@ -7,7 +7,7 @@ requirements of the linked issues. A
 workaround explained in the description or accepted by a maintainer in
 the discussion is acknowledged.
 
-The attached threat-model.rst is the OpenWISP Threat Model from the
+The review file threat-model.rst is the OpenWISP Threat Model from the
 trusted openwisp-docs repository. Decide whether the change affects the
 security perimeter it describes, for example device enrollment or access
 to another organization's data. Set "security_perimeter" to "YES" and
@@ -43,7 +43,7 @@ Then, only if the direction looks right, check:
    resource use.
 4. Race conditions: concurrent requests, background tasks, retries,
    overlapping updates.
-5. Maintainability and the rules in the attached guidance file.
+5. Maintainability and the rules in the review guidance file.
    Check whether non-obvious decisions and side effects have a short comment
    explaining why they are needed. Do not request comments that merely repeat
    what the code does.
@@ -98,7 +98,7 @@ Severity of line comments:
   maintainability problems.
 - P3: worth considering: smaller maintainability improvements.
 
-Line comments must point to lines added or changed in the attached diff.
+Line comments must point to lines added or changed in the review diff.
 
 Reply with ONLY this JSON and nothing else:
 

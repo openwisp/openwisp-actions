@@ -585,6 +585,11 @@ The review prompt combines these parts in order:
 3. The shared AI guidance from ``openwisp-opencode-configs``.
 4. ``prompts/shared/verification.md``.
 
+The bot runs OpenCode v2 in standalone mode. Before sending the review, it
+checks that OpenCode loaded the trusted shell, permissions and policies
+and that no skills are available. The bot disables third-party plugins,
+MCP servers and skills.
+
 The model reads and edits ``/tmp/ai-review/pr/``. Shell commands run as
 the separate ``reviewer`` user, without ``sudo``, in
 ``/tmp/ai-review/run/``. Before each command, the model's edits are
@@ -673,20 +678,22 @@ repository variable with the same name overrides the organization one,
 e.g. to use a stronger security model in a critical repository. If the
 provider or the model of a review is unset, the review fails with an error
 and the comment gets a confused reaction. With ``github-copilot``, pass
-the Copilot token as the ``OPENCODE_AUTH`` secret. Each review states the
-provider and model it used.
+the Copilot token as the ``OPENCODE_AUTH`` secret. The bot imports it into
+a private OpenCode database for the review. Models that support anonymous
+access need no secret. Each review states the provider and model it used.
 
 Effort values are OpenCode model variants. Leave an effort variable unset
 to use the current OpenCode and provider defaults. The highest available
 value may be ``high``, ``xhigh`` or ``max``, depending on the provider and
-model. To check, run ``opencode models <provider> --verbose`` with that
-provider configured and look for the model's ``variants``. See the
-`OpenCode model variants documentation
-<https://opencode.ai/docs/models/#variants>`_. An unsupported effort
-causes the review to fail rather than silently using the default. To find
-the configured effort, check the repository's Actions variables, then the
-organization variables. The review does not report the effective effort
-when the variable is unset.
+model. To check, run ``opencode models`` with that provider configured,
+then run ``opencode api model.list`` against the same running server. Find
+the entry with the matching ``providerID`` and ``id`` and use an ``id``
+from its ``variants`` array. See the `OpenCode model variants
+documentation <https://opencode.ai/docs/models/#variants>`_. An
+unsupported effort causes the review to fail rather than silently using
+the default. To find the configured effort, check the repository's Actions
+variables, then the organization variables. The review does not report the
+effective effort when the variable is unset.
 
 Usage Example
 +++++++++++++

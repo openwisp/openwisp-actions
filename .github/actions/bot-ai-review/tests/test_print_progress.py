@@ -1,5 +1,7 @@
-"""Test that progress logging stays ordered and survives credential changes."""
+"""Test that progress logging stays ordered and hides credentials."""
 
+import importlib.util
+import io
 import json
 import os
 import subprocess
@@ -29,7 +31,7 @@ def start(command, timestamp=None):
 
 def completion(command, timestamp):
     state = {"status": "completed", "input": {"command": command}}
-    part = {"tool": "bash", "state": state}
+    part = {"tool": "shell", "state": state}
     return {"type": "tool_use", "timestamp": timestamp, "part": part}
 
 
@@ -38,28 +40,26 @@ class TestPrintProgress(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = directory.name
-        self.auth = os.path.join(self.root, "auth.json")
         self.starts = os.path.join(self.root, "starts.jsonl")
         self.events = os.path.join(self.root, "events.jsonl")
         for path in (self.starts, self.events):
             open(path, "w").close()
 
-    def follow(self, review, model="provider/model"):
+    def follow(self, review, token=""):
         process = subprocess.Popen(
             [
                 sys.executable,
                 SCRIPT,
-                self.auth,
-                model,
-                os.path.join(self.root, "missing-initial-auth.json"),
-                os.path.join(self.root, "history"),
                 str(review.pid),
                 self.starts,
                 self.events,
             ],
+            stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             text=True,
         )
+        process.stdin.write(token)
+        process.stdin.close()
         self.addCleanup(process.stdout.close)
         self.addCleanup(process.wait, timeout=10)
         self.addCleanup(process.kill)
@@ -73,24 +73,14 @@ class TestPrintProgress(unittest.TestCase):
         self.addCleanup(review.kill)
         return review
 
-    def test_continues_after_an_incomplete_credential_file(self):
-        with open(self.auth, "w") as f:
-            f.write('{"github-copilot": {"access": "tok')
+    def test_command_containing_the_token_is_hidden(self):
         review = self.review()
-        process = self.follow(review, model="github-copilot/model")
+        process = self.follow(review, token="secret-token")
 
         def check(command):
             write(self.events, start(command))
             return process.stdout.readline()
 
-        self.assertEqual(
-            check("echo secret-token"),
-            "Tool call hidden: the credentials could not be read\n",
-        )
-        # Replace the file at once, so the printer cannot read it half written.
-        with open(f"{self.auth}.new", "w") as f:
-            json.dump({"github-copilot": {"access": "secret-token"}}, f)
-        os.replace(f"{self.auth}.new", self.auth)
         self.assertEqual(check("./runtests"), "Started: ./runtests\n")
         self.assertEqual(
             check("echo secret-token"),
@@ -112,7 +102,7 @@ class TestPrintProgress(unittest.TestCase):
             process.stdout.read().splitlines(),
             [
                 "Started: ./first",
-                "Tool: bash (completed) ./first",
+                "Tool: shell (completed) ./first",
                 "Started: ./second",
             ],
         )
@@ -128,24 +118,57 @@ class TestPrintProgress(unittest.TestCase):
         write(self.events, completion("./first", now - 2000))
         self.assertEqual(
             [process.stdout.readline(), process.stdout.readline()],
-            ["Tool: bash (completed) ./first\n", "Started: ./second\n"],
+            ["Tool: shell (completed) ./first\n", "Started: ./second\n"],
         )
 
-    def test_credentials_are_read_after_the_events(self):
-        with open(self.auth, "w") as f:
-            json.dump({"provider": {"access": "first-secret"}}, f)
-        # A pipe blocks the printer's read of the events until it is closed, so
-        # the token can be replaced while the printer reads them.
-        os.remove(self.events)
-        os.mkfifo(self.events)
-        process = self.follow(self.review())
-        with open(self.events, "w") as f:
-            # Let a printer that reads the credentials first do so.
-            time.sleep(0.5)
-            f.write(json.dumps(start("echo second-secret")) + "\n")
-            with open(f"{self.auth}.new", "w") as new:
-                json.dump({"provider": {"access": "second-secret"}}, new)
-            os.replace(f"{self.auth}.new", self.auth)
+    def test_pending_tool_event_keeps_only_progress_details(self):
+        spec = importlib.util.spec_from_file_location("print_progress", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        event = completion("./runtests", 123)
+        event["part"]["state"]["output"] = "large output " * 10000
         self.assertEqual(
-            process.stdout.readline(), "Tool call hidden: it contains a credential\n"
+            module.parse(json.dumps(event)),
+            (123, "Tool: shell (completed) ./runtests"),
         )
+
+    def test_partial_event_is_buffered_until_complete(self):
+        spec = importlib.util.spec_from_file_location("print_progress", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        raw = json.dumps(completion("./runtests", 123)).encode()
+        stream = io.BytesIO(raw[:20])
+        pending, partial, dropping = module.read_events(stream, b"", False)
+        self.assertEqual(pending, [])
+        self.assertEqual(partial, raw[:20])
+        self.assertFalse(dropping)
+        stream.write(raw[20:] + b"\n")
+        stream.seek(20)
+        pending, partial, dropping = module.read_events(stream, partial, dropping)
+        self.assertEqual(pending, [(123, "Tool: shell (completed) ./runtests")])
+        self.assertEqual(partial, b"")
+        self.assertFalse(dropping)
+
+    def test_oversized_event_is_discarded_until_newline(self):
+        spec = importlib.util.spec_from_file_location("print_progress", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.MAX_EVENT_BYTES = 256
+        stream = io.BytesIO(b"x" * 300)
+        pending, partial, dropping = module.read_events(stream, b"", False)
+        self.assertEqual(
+            pending, [(0, "Progress event omitted: record exceeds 256 bytes")]
+        )
+        self.assertEqual(partial, b"")
+        self.assertTrue(dropping)
+        tail = (
+            b"x" * 300
+            + b"\n"
+            + json.dumps(completion("./runtests", 123)).encode()
+            + b"\n"
+        )
+        stream = io.BytesIO(tail)
+        pending, partial, dropping = module.read_events(stream, partial, dropping)
+        self.assertEqual(pending, [(123, "Tool: shell (completed) ./runtests")])
+        self.assertEqual(partial, b"")
+        self.assertFalse(dropping)

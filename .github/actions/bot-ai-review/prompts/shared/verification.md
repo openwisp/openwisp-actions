@@ -1,5 +1,5 @@
-The attached files are stored in `/tmp/ai-review/data`. If an attachment
-looks truncated, read the rest from there in chunks. If you cannot read
+The review files are stored in `/tmp/ai-review/data`. Read them in chunks
+when needed. If you cannot read
 all of the diff, review history or guidance, say what is missing and do
 not approve.
 
@@ -29,7 +29,7 @@ Verify your findings before reporting them, as a maintainer would:
   receives your latest edits before each command, and installed dependencies
   remain available between commands. Files created by commands are not
   visible to your file tools, so print them from the command if needed.
-- The temporary copy has no Git metadata. Use the attached diff instead of
+- The temporary copy has no Git metadata. Use the review diff instead of
   Git commands to inspect the changes.
 - Report relevant commands that could not run as summary bullets:
   "Not verified: `<command>`: <reason>". Omit failed setup attempts that

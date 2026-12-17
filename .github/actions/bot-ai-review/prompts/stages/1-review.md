@@ -70,7 +70,8 @@ data loss, or substantial maintenance work. Report only meaningful,
 actionable issues. Skip style nitpicks and minor details that other review
 tools already cover. Do not invent problems to fill the review.
 
-Use "May be wrong direction" when any of these apply:
+Use "May be wrong direction" only when one of these causes a serious
+correctness or security problem:
 
 - It is a workaround presented as a complete fix, without acknowledging
   its limitations.
@@ -82,23 +83,17 @@ In that case, the first bullet of the summary states why, the second
 suggests the better approach, and there are no line comments:
 maintainers decide on the direction first.
 
-Use "Needs changes" for a definite P1 or P2 issue even if a maintainer
-decision is also needed. Explain the decision in the summary as well. If
-there is no definite P1 or P2 issue and only a decision remains, use
-"Maintainer decision needed", unless a CI failure cannot be ruled out as
-caused by the change. For "Needs changes", explain the concrete
-problem, its impact and what needs to change in "blocking_issue", even if
-there are no line comments. Do not leave the explanation only in the title.
-An error or data loss in a contrived test is not by itself a P1 or P2 issue.
-Establish a supported scenario and meaningful impact before blocking.
+Use "Needs changes" for a definite P1 or P2 issue, even if a maintainer
+decision is also needed. Explain the decision in the summary and the problem,
+impact and required change in "blocking_issue", even without line comments.
+If only a decision remains, use "Maintainer decision needed".
 
 Severity of line comments:
 
-- P1: must be fixed before merging: incorrect behavior, data loss,
-  security impact.
-- P2: should be fixed: performance problems, race conditions, notable
-  maintainability problems.
-- P3: worth considering: smaller maintainability improvements.
+- P1: serious correctness or security problem with critical impact.
+- P2: serious correctness or security problem that needs a fix before merge.
+- P3: non-blocking, useful suggestion, including maintainability or performance
+  improvements that do not amount to a serious correctness problem.
 
 Line comments must point to lines added or changed in the review diff.
 
@@ -122,8 +117,7 @@ Reply with ONLY this JSON and nothing else:
 Write the summary as two to four short bullets about the direction and
 the main concerns.
 
-Use "Looks good" only when there are no P1 or P2 findings and no CI job
-fails because of the change. When a CI job fails, find out whether the
-change causes it, for example by running the failing test. If you cannot
-rule out that the change causes it, use "Needs changes" and name the
-failing job and what you could not verify in the summary.
+Use "Looks good" when there are no P1 or P2 findings. When a CI job fails,
+check whether the change causes it, for example by running the failing test,
+and report the result or uncertainty in the summary. Required CI checks still
+govern whether the pull request can merge.

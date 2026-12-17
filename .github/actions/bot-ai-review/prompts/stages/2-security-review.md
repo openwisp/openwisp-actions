@@ -24,9 +24,9 @@ unrelated correctness, style, or test-quality issues in this stage.
 
 Severity of line comments:
 
-- P1: exploitable with significant impact.
-- P2: exploitable with limited impact or under unusual conditions.
-- P3: hardening worth considering.
+- P1: serious, exploitable security issue with critical impact.
+- P2: serious, exploitable security issue that needs a fix before merge.
+- P3: non-blocking security improvement worth considering.
 
 Line comments must point to lines added or changed in the review diff.
 

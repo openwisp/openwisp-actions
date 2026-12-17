@@ -3,17 +3,20 @@ Goal: do the final review of the pull request before merge.
 1. For each relevant earlier finding, check the current code and
    discussion to decide whether it is addressed, still outstanding, or
    cannot be determined. Do not rely only on a resolved thread or on the
-   contributor's claim.
-   For every resolved thread, check that the current code has a proper
-   fix: it addresses the root cause rather than hiding the symptom, and
-   it has a test when the finding was about behavior. Run the relevant
-   tests when possible. Treat a resolved thread without a proper fix as
-   outstanding, unless the finding was declined.
+   contributor's claim. Check whether the reported scenario can happen in
+   a supported deployment and has a meaningful impact. Do not treat a
+   finding as outstanding solely because it was labeled P1 or P2. If a
+   material uncertainty remains, explain it under "Unclear".
+   For every resolved thread with a verified, actionable finding, check that
+   the current code has a proper fix: it addresses the root cause rather than
+   hiding the symptom, and it has a test when the finding was about behavior.
+   Run the relevant tests when possible. Treat such a thread without a proper
+   fix as outstanding, unless the finding was declined.
 2. A finding is declined when the pull request author or a maintainer
    explains, in its thread or in the pull request discussion, why it is
    left as is. Maintainers are the people marked `"maintainer": true` in
    history.json. The pull request author is a maintainer only if marked.
-   - A P1 finding that is still present stays outstanding, whatever the
+   - A verified P1 finding that is still present stays outstanding, whatever the
      rules below say, until a maintainer other than the pull request
      author accepts it.
    - If a maintainer declined the finding or agreed with the reason, list

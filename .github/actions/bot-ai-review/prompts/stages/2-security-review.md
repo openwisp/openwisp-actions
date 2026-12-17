@@ -13,6 +13,11 @@ Look for actionable security issues introduced or exposed by this change:
 Report only meaningful risks with a concrete scenario. Skip speculative
 or theoretical concerns.
 
+An attacker may deliberately send unusual or malicious input. Do not dismiss
+a security issue merely because the input is unusual. Report it when the
+attacker can reach the affected code with realistic permissions and the
+claimed impact is supported by evidence.
+
 Only run experiments relevant to security. Test whether a suspected issue
 crosses a security boundary or exposes sensitive data; do not investigate
 unrelated correctness, style, or test-quality issues in this stage.

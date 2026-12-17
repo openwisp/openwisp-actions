@@ -89,6 +89,8 @@ there is no definite P1 or P2 issue and only a decision remains, use
 caused by the change. For "Needs changes", explain the concrete
 problem, its impact and what needs to change in "blocking_issue", even if
 there are no line comments. Do not leave the explanation only in the title.
+An error or data loss in a contrived test is not by itself a P1 or P2 issue.
+Establish a supported scenario and meaningful impact before blocking.
 
 Severity of line comments:
 

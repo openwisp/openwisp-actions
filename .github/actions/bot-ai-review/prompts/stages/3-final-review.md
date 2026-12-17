@@ -29,6 +29,9 @@ Goal: do the final review of the pull request before merge.
 3. Look for new critical issues or regressions in the current diff,
    including significant violations of the repository rules in the review guidance.
    This is a final sanity check: do not make or reopen design decisions.
+   Focus on earlier findings and changes made since the previous review.
+   Do not introduce new minor requests about unchanged code, but report
+   verified serious issues wherever they appear in the pull request.
    If a previously requested maintainer decision remains unresolved,
    report it as outstanding rather than choosing on their behalf.
 
@@ -37,7 +40,8 @@ Write the summary as three sections, "Addressed", "Outstanding" and
 section is empty. Use the exact headings shown below. For "Ready to merge",
 write exactly "- None" under both "Outstanding" and "Unclear". If either
 section has a finding or cannot be determined, do not approve. Add an
-optional "##### Verification" section after "Unclear" for relevant
+optional "##### Notices" section after "Unclear" for non-blocking
+pre-existing problems, and an optional "##### Verification" section for relevant
 verification limitations, separate from questions that could change the
 verdict.
 

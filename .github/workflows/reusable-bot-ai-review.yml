@@ -478,7 +478,7 @@ jobs:
         # Install from the trusted workflow checkout, not the pull request.
         run: |
           cd openwisp-actions/.github/actions/bot-ai-review
-          npm install --no-package-lock
+          npm ci
           echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Install trusted CI dependencies

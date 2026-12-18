@@ -569,8 +569,8 @@ The implementation is in ``.github/actions/bot-ai-review/``:
 - ``prompts/stages/`` contains the prompt for each review stage.
 - ``opencode.json`` defines tool permissions and allowed commands.
 - ``tests/`` contains tests for the review scripts.
-- ``package.json`` pins OpenCode. Dependabot proposes updates to the
-  pinned version.
+- ``package.json`` and ``package-lock.json`` pin OpenCode and its
+  dependencies. Dependabot proposes updates to the pinned version.
 
 The review job keeps the PR diff and other model inputs in
 ``/tmp/ai-review/data/``, outside the PR copy in ``/tmp/ai-review/pr/``.

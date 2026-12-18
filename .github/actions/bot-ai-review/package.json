@@ -1,0 +1,7 @@
+{
+  "name": "openwisp-ai-review",
+  "private": true,
+  "dependencies": {
+    "@opencode/cli": "2.6.3"
+  }
+}

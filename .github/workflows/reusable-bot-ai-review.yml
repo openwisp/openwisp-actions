@@ -475,8 +475,11 @@ jobs:
           variant: ${{ steps.ci.outputs.extra_cache_variant }}
 
       - name: Install OpenCode
-        # The exact OpenCode release is pinned.
-        run: npm install -g @opencode/cli@2.5.1 # zizmor: ignore[adhoc-packages]
+        # Install from the trusted workflow checkout, not the pull request.
+        run: |
+          cd openwisp-actions/.github/actions/bot-ai-review
+          npm install --no-package-lock
+          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Install trusted CI dependencies
         if: steps.ci.outcome == 'success'

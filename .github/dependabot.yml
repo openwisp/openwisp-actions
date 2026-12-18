@@ -24,3 +24,11 @@ updates:
       prefix: "[ci] "
     cooldown:
       default-days: 7
+  - package-ecosystem: "npm"
+    directory: "/.github/actions/bot-ai-review"
+    schedule:
+      interval: "monthly"
+    commit-message:
+      prefix: "[deps] "
+    cooldown:
+      default-days: 7

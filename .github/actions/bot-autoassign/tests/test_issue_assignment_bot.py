@@ -175,6 +175,7 @@ class TestRespondToAssignment:
         issue_comment = bot.get_unvalidated_issue_assignment_request_comment("testuser")
         pr_comment = bot.get_invalid_unvalidated_issue_comment("testuser")
         assert "cannot confirm an eligible linked issue 24 hours after" in pr_comment
+        assert "this comment, the pull request will be closed" in pr_comment
         assert "security concerns" in pr_comment
         assert "specialist knowledge" in pr_comment
         for comment in (issue_comment, pr_comment):

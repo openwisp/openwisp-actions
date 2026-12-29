@@ -1082,7 +1082,7 @@ class TestHandleIssueCommentBotCommand:
         assert bot.handle_issue_comment()
         bot.validate_issue.assert_not_called()
         comment = mock_issue.create_comment.call_args[0][0]
-        assert "not currently available to external contributors" not in comment
+        assert "cannot confirm that this issue is open" not in comment
         assert "Thanks for your interest in contributing to OpenWISP" in comment
 
     def test_ignores_bot_own_comments(self, bot_env):

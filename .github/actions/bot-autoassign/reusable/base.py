@@ -70,7 +70,7 @@ class GitHubBot:
             f"{context}\n\n"
             "Read [how to find a validated issue]"
             f"({VALIDATED_ISSUES_URL}).\n\n"
-            "Join the [developer chat]"
+            "If you are unsure about the issue's status, join the [developer chat]"
             f"({DEVELOPER_CHAT_URL}) to ask questions or coordinate."
         )
 
@@ -315,8 +315,7 @@ class GitHubBot:
             "If the bot still cannot confirm an eligible linked issue 24 hours after "
             "this comment, the pull request will be closed.\n\n"
             "See the [Anti AI Spam Policy]"
-            f"({ANTI_AI_SPAM_POLICY_URL}).\n\n"
-            "If you are unsure about the issue's status, ask in the developer chat."
+            f"({ANTI_AI_SPAM_POLICY_URL})."
         )
         return (
             "<!-- bot:invalid_unvalidated_issue -->\n\n"

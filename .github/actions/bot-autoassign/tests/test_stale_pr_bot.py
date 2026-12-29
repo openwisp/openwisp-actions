@@ -1009,7 +1009,10 @@ class TestStalePRBotInvalidCheck:
                 in comment
             )
             assert "awaiting maintainer validation" in comment
-            assert "https://matrix.to/#/#openwisp_development:gitter.im" in comment
+            assert (
+                "[developer chat](https://matrix.to/#/#openwisp_development:gitter.im)"
+                in comment
+            )
             mock_pr.edit.assert_called_once_with(state="closed")
 
     def test_invalid_pr_missing_warning_comment_posts_warning(self, bot_env):

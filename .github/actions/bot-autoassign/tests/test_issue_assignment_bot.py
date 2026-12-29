@@ -182,7 +182,10 @@ class TestRespondToAssignment:
             assert "awaiting maintainer validation" in comment
             assert "external contributors" in comment
             assert "#look-for-validated-issues" in comment
-            assert "https://matrix.to/#/#openwisp_development:gitter.im" in comment
+            assert (
+                "[developer chat](https://matrix.to/#/#openwisp_development:gitter.im)"
+                in comment
+            )
             assert "OpenWISP Contributor's Board" not in comment
             assert "An issue is considered validated" not in comment
 

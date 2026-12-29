@@ -85,8 +85,7 @@ class IssueAssignmentBot(GitHubBot):
             "Thanks for your interest in contributing to OpenWISP!\n\n"
             "The bot cannot confirm that this issue is open to external contributors. "
             "It may still be awaiting maintainer validation, or maintainers may need "
-            "to handle it themselves. Please choose a validated issue, or ask in the "
-            "developer chat if you are unsure."
+            "to handle it themselves. Please choose a validated issue."
         )
 
     def _cannot_auto_assign_message(self, pr_author, pr_number):

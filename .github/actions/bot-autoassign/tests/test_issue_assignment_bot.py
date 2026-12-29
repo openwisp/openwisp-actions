@@ -163,7 +163,7 @@ class TestRespondToAssignment:
         comment_text = mock_issue.create_comment.call_args[0][0]
         assert "Thanks for your interest in contributing to OpenWISP" in comment_text
         assert (
-            "cannot confirm that this issue is open to external contributors"
+            "This issue is not currently eligible for external contributions"
             in comment_text
         )
         assert "Please choose a validated issue" in comment_text
@@ -173,14 +173,14 @@ class TestRespondToAssignment:
     def test_unvalidated_messages_link_to_guidance(self, bot_env):
         bot = IssueAssignmentBot()
         issue_comment = bot.get_unvalidated_issue_assignment_request_comment("testuser")
-        pr_comment = bot.get_invalid_unvalidated_issue_comment("testuser")
-        assert "cannot confirm an eligible linked issue 24 hours after" in pr_comment
+        pr_comment = bot.get_pr_issue_eligibility_warning("testuser")
+        assert "does not link to an eligible issue 24 hours after" in pr_comment
         assert "this comment, the pull request will be closed" in pr_comment
         assert "security concerns" in pr_comment
         assert "specialist knowledge" in pr_comment
         for comment in (issue_comment, pr_comment):
             assert "awaiting maintainer validation" in comment
-            assert "external contributors" in comment
+            assert "external contributions" in comment
             assert "#look-for-validated-issues" in comment
             assert (
                 "[developer chat](https://matrix.to/#/#openwisp_development:gitter.im)"
@@ -898,7 +898,7 @@ class TestHandleBotAssignRequest:
         mock_issue.create_comment.assert_called_once()
         comment = mock_issue.create_comment.call_args[0][0]
         assert (
-            "cannot confirm that this issue is open to external contributors" in comment
+            "This issue is not currently eligible for external contributions" in comment
         )
         assert "#look-for-validated-issues" in comment
 
@@ -1085,7 +1085,7 @@ class TestHandleIssueCommentBotCommand:
         assert bot.handle_issue_comment()
         bot.validate_issue.assert_not_called()
         comment = mock_issue.create_comment.call_args[0][0]
-        assert "cannot confirm that this issue is open" not in comment
+        assert "This issue is not currently eligible" not in comment
         assert "Thanks for your interest in contributing to OpenWISP" in comment
 
     def test_ignores_bot_own_comments(self, bot_env):

@@ -1005,7 +1005,7 @@ class TestStalePRBotInvalidCheck:
             mock_pr.create_issue_comment.assert_called_once()
             comment = mock_pr.create_issue_comment.call_args[0][0]
             assert (
-                "could not confirm a linked issue open to external contributors"
+                "did not link to an issue eligible for external contributions"
                 in comment
             )
             assert "awaiting maintainer validation" in comment

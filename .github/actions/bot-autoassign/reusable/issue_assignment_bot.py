@@ -2,7 +2,7 @@
 
 import re
 
-from base import GitHubBot
+from base import DEVELOPER_CHAT_URL, GitHubBot
 from utils import (
     extract_linked_issues,
     find_open_pr_for_issue,
@@ -83,9 +83,10 @@ class IssueAssignmentBot(GitHubBot):
         return self.get_unvalidated_issue_message(
             f"Hi @{commenter} 👋,\n\n"
             "Thanks for your interest in contributing to OpenWISP!\n\n"
-            "The bot cannot confirm that this issue is open to external contributors. "
+            "This issue is not currently eligible for external contributions. "
             "It may still be awaiting maintainer validation, or maintainers may need "
-            "to handle it themselves. Please choose a validated issue."
+            "to handle it themselves. Please choose a validated issue, or ask in the "
+            f"[developer chat]({DEVELOPER_CHAT_URL}) if you are unsure."
         )
 
     def _cannot_auto_assign_message(self, pr_author, pr_number):
@@ -382,9 +383,7 @@ class IssueAssignmentBot(GitHubBot):
                         pr_obj.add_to_labels("invalid")
                         print(f"Added 'invalid' label to PR #{pr_number}")
                     if not self.has_bot_comment(pr_obj, "invalid_unvalidated_issue"):
-                        comment_body = self.get_invalid_unvalidated_issue_comment(
-                            pr_author
-                        )
+                        comment_body = self.get_pr_issue_eligibility_warning(pr_author)
                         pr_obj.create_issue_comment(comment_body)
                         print(
                             f"Posted unvalidated issue warning comment on PR #{pr_number}"

@@ -357,8 +357,8 @@ class StalePRBot(GitHubBot):
                                 ).total_seconds() >= 24 * 3600:
                                     close_message = (
                                         "<!-- bot:invalid_unvalidated_issue_closed -->\n\n"
-                                        "This pull request was closed because the bot could not confirm "
-                                        "a linked issue open to external contributors within 24 hours. "
+                                        "This pull request was closed because it did not link to an "
+                                        "issue eligible for external contributions within 24 hours. "
                                         "The issue may still be awaiting maintainer validation or may "
                                         "not be open to external contributions. If you think this is "
                                         "a mistake, please ask in the "
@@ -378,10 +378,8 @@ class StalePRBot(GitHubBot):
                                     processed_count += 1
                             else:
                                 pr_author = pr.user.login if pr.user else None
-                                comment_body = (
-                                    self.get_invalid_unvalidated_issue_comment(
-                                        pr_author
-                                    )
+                                comment_body = self.get_pr_issue_eligibility_warning(
+                                    pr_author
                                 )
                                 pr.create_issue_comment(comment_body)
                                 print(

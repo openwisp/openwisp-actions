@@ -1003,8 +1003,15 @@ class TestStalePRBotInvalidCheck:
             assert bot.process_stale_prs()
             mock_pr.remove_from_labels.assert_not_called()
             mock_pr.create_issue_comment.assert_called_once()
-            assert "was not linked to a validated issue within 24 hours" in (
-                mock_pr.create_issue_comment.call_args[0][0]
+            comment = mock_pr.create_issue_comment.call_args[0][0]
+            assert (
+                "did not link to an issue eligible for external contributions"
+                in comment
+            )
+            assert "awaiting maintainer validation" in comment
+            assert (
+                "[developer chat](https://matrix.to/#/#openwisp_development:gitter.im)"
+                in comment
             )
             mock_pr.edit.assert_called_once_with(state="closed")
 

@@ -69,9 +69,7 @@ class GitHubBot:
         return (
             f"{context}\n\n"
             "Read [how to find a validated issue]"
-            f"({VALIDATED_ISSUES_URL}).\n\n"
-            "Join the [developer chat]"
-            f"({DEVELOPER_CHAT_URL}) to ask questions or coordinate."
+            f"({VALIDATED_ISSUES_URL})."
         )
 
     def get_issue_projects(self, owner, repo_name, issue_number):
@@ -298,22 +296,26 @@ class GitHubBot:
         """
         return bool(self.get_bot_comment(pr, comment_type, after_date, issue_comments))
 
-    def get_invalid_unvalidated_issue_comment(self, pr_author):
-        """Returns the comment body warning that the PR is invalid/unvalidated."""
+    def get_pr_issue_eligibility_warning(self, pr_author):
+        """Return a warning about missing or ineligible linked issues."""
         greeting = f"Hi @{pr_author},\n\n" if pr_author else "Hi,\n\n"
         message = self.get_unvalidated_issue_message(
             f"{greeting}"
-            "Thanks for your contribution to OpenWISP.\n\n"
-            "This pull request has been flagged as invalid because it does not link "
-            "to a validated issue.\n\n"
-            "Link this pull request to a validated issue by adding "
+            "Thank you for contributing to OpenWISP.\n\n"
+            "This pull request does not link to an issue currently eligible for "
+            "external contributions. An issue may still be awaiting "
+            "maintainer validation, or it may not be open to external contributions. "
+            "Some issues need to be handled by maintainers because they involve "
+            "security concerns or core components that require specialist knowledge.\n\n"
+            "If the pull request addresses an eligible issue, add "
             "`Fixes #ISSUE_NUMBER`, `Closes #ISSUE_NUMBER`, or "
             "`Related to #ISSUE_NUMBER` to its description.\n\n"
-            "See the [contributing guidelines]"
-            f"({VALIDATED_ISSUES_URL}) and [Anti AI Spam Policy]"
-            f"({ANTI_AI_SPAM_POLICY_URL}).\n\n"
-            "This pull request will be closed 24 hours after this comment if it "
-            "remains invalid."
+            "If this pull request still does not link to an eligible issue 24 hours after "
+            "this comment, the pull request will be closed.\n\n"
+            "If you are unsure about the issue's status, ask in the "
+            f"[developer chat]({DEVELOPER_CHAT_URL}).\n\n"
+            "See the [Anti AI Spam Policy]"
+            f"({ANTI_AI_SPAM_POLICY_URL})."
         )
         return (
             "<!-- bot:invalid_unvalidated_issue -->\n\n"

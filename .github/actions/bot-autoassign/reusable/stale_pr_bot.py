@@ -3,7 +3,7 @@
 import time
 from datetime import datetime, timezone
 
-from base import MAINTAINER_ROLES, GitHubBot
+from base import DEVELOPER_CHAT_URL, MAINTAINER_ROLES, GitHubBot
 from utils import (
     extract_linked_issues,
     get_valid_linked_issues,
@@ -357,8 +357,12 @@ class StalePRBot(GitHubBot):
                                 ).total_seconds() >= 24 * 3600:
                                     close_message = (
                                         "<!-- bot:invalid_unvalidated_issue_closed -->\n\n"
-                                        "This pull request was closed because it was not linked to a "
-                                        "validated issue within 24 hours."
+                                        "This pull request was closed because the bot could not confirm "
+                                        "a linked issue open to external contributors within 24 hours. "
+                                        "The issue may still be awaiting maintainer validation or may "
+                                        "not be open to external contributions. If you think this is "
+                                        "a mistake, please ask in the "
+                                        f"[developer chat]({DEVELOPER_CHAT_URL})."
                                     )
                                     try:
                                         pr.create_issue_comment(close_message)

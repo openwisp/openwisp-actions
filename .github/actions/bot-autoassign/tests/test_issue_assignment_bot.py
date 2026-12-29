@@ -162,7 +162,10 @@ class TestRespondToAssignment:
         assert bot.respond_to_assignment_request(123, "testuser")
         comment_text = mock_issue.create_comment.call_args[0][0]
         assert "Thanks for your interest in contributing to OpenWISP" in comment_text
-        assert "not currently available to external contributors" in comment_text
+        assert (
+            "cannot confirm that this issue is open to external contributors"
+            in comment_text
+        )
         assert "Please choose a validated issue" in comment_text
         assert "#look-for-validated-issues" in comment_text
         assert "https://matrix.to/#/#openwisp_development:gitter.im" in comment_text
@@ -171,10 +174,12 @@ class TestRespondToAssignment:
         bot = IssueAssignmentBot()
         issue_comment = bot.get_unvalidated_issue_assignment_request_comment("testuser")
         pr_comment = bot.get_invalid_unvalidated_issue_comment("testuser")
-        assert "This pull request has been flagged as invalid" in pr_comment
-        assert "closed 24 hours after this comment" in pr_comment
-        assert "wait for maintainer validation" not in pr_comment
+        assert "cannot confirm an eligible linked issue 24 hours after" in pr_comment
+        assert "security concerns" in pr_comment
+        assert "specialist knowledge" in pr_comment
         for comment in (issue_comment, pr_comment):
+            assert "awaiting maintainer validation" in comment
+            assert "external contributors" in comment
             assert "#look-for-validated-issues" in comment
             assert "https://matrix.to/#/#openwisp_development:gitter.im" in comment
             assert "OpenWISP Contributor's Board" not in comment
@@ -888,7 +893,9 @@ class TestHandleBotAssignRequest:
         mock_issue.add_to_assignees.assert_not_called()
         mock_issue.create_comment.assert_called_once()
         comment = mock_issue.create_comment.call_args[0][0]
-        assert "not currently available to external contributors" in comment
+        assert (
+            "cannot confirm that this issue is open to external contributors" in comment
+        )
         assert "#look-for-validated-issues" in comment
 
     def test_warns_before_searching_for_pr_on_unvalidated_issue(self, bot_env):

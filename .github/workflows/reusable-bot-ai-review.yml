@@ -79,7 +79,7 @@ jobs:
           (inputs.wait_for_ci && github.event.comment.user.type == 'Bot' &&
           startsWith(github.event.comment.body, '/ai-review-resume '))
         id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PRIVATE_KEY }}
@@ -109,7 +109,7 @@ jobs:
           (github.event.comment.user.type == 'Bot' &&
           startsWith(github.event.comment.body, '/ai-review-resume ')))
         id: ci-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PRIVATE_KEY }}
@@ -123,7 +123,7 @@ jobs:
           steps.command.outputs.stage != '' ||
           (inputs.wait_for_ci && github.event.comment.user.type == 'Bot' &&
           startsWith(github.event.comment.body, '/ai-review-resume '))
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PRIVATE_KEY }}
@@ -173,7 +173,7 @@ jobs:
         if: steps.coordinate.outputs.stage != ''
         id: guidance-token
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PRIVATE_KEY }}
@@ -211,7 +211,7 @@ jobs:
       - name: Generate checks app token
         id: checks-token
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PRIVATE_KEY }}
@@ -228,7 +228,7 @@ jobs:
 
       - name: Generate write app token
         id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PRIVATE_KEY }}
@@ -306,7 +306,7 @@ jobs:
       - name: Generate CI results token
         if: needs.gate.outputs.ci_run_id != ''
         id: ci-results-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PRIVATE_KEY }}
@@ -592,7 +592,7 @@ jobs:
 
       - name: Generate write app token
         id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PRIVATE_KEY }}
@@ -627,7 +627,7 @@ jobs:
 
       - name: Generate write app token
         id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PRIVATE_KEY }}
@@ -660,7 +660,7 @@ jobs:
       - name: Generate checks app token
         id: checks-token
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PRIVATE_KEY }}
@@ -668,7 +668,7 @@ jobs:
 
       - name: Generate write app token
         id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PRIVATE_KEY }}
@@ -704,7 +704,7 @@ jobs:
       - name: Generate checks app token
         id: checks-token
         continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PRIVATE_KEY }}
@@ -738,7 +738,7 @@ jobs:
 
       - name: Generate CI coordinator token
         id: ci-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.OPENWISP_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PRIVATE_KEY }}
